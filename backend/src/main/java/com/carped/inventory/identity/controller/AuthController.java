@@ -4,6 +4,7 @@ import com.carped.inventory.identity.dto.*;
 import com.carped.inventory.identity.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,6 +14,12 @@ public class AuthController {
 
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest req) { return service.login(req); }
+
+    @PostMapping("/refresh")
+    public TokenResponse refresh(@Valid @RequestBody RefreshRequest req) { return service.refresh(req.refreshToken()); }
+
+    @PostMapping("/logout") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@Valid @RequestBody RefreshRequest req) { service.logout(req.refreshToken()); }
 
     @GetMapping("/me")
     public MeResponse me(Authentication auth) { return service.me(auth.getName()); }

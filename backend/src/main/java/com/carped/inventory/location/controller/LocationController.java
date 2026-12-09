@@ -1,0 +1,36 @@
+package com.carped.inventory.location.controller;
+
+import com.carped.inventory.location.dto.*;
+import com.carped.inventory.location.service.LocationService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import java.util.List;
+
+@RestController @RequestMapping("/api/v1") @RequiredArgsConstructor
+public class LocationController {
+    private final LocationService service;
+
+    @GetMapping("/locations/tree") @PreAuthorize("hasAuthority('location:read')")
+    public List<LocationNode> tree() { return service.tree(); }
+
+    @PostMapping("/locations") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('location:manage')")
+    public LocationNode create(@Valid @RequestBody LocationRequest req) { return service.create(req); }
+
+    @PutMapping("/locations/{id}") @PreAuthorize("hasAuthority('location:manage')")
+    public LocationNode update(@PathVariable Long id, @Valid @RequestBody LocationUpdateRequest req) { return service.update(id, req); }
+
+    @PostMapping("/locations/{id}/move") @PreAuthorize("hasAuthority('location:manage')")
+    public LocationNode move(@PathVariable Long id, @RequestBody LocationMoveRequest req) { return service.move(id, req); }
+
+    @PostMapping("/locations/{id}/deactivate") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasAuthority('location:manage')")
+    public void deactivate(@PathVariable Long id) { service.deactivate(id); }
+
+    @GetMapping("/location-types") @PreAuthorize("hasAuthority('location:read')")
+    public List<LocationTypeResponse> types() { return service.types(); }
+
+    @PostMapping("/location-types") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('settings:manage')")
+    public LocationTypeResponse createType(@Valid @RequestBody LocationTypeRequest req) { return service.createType(req); }
+}

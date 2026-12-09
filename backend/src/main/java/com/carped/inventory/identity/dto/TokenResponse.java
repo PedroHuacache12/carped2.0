@@ -1,3 +1,3 @@
 package com.carped.inventory.identity.dto;
 
-public record TokenResponse(String token) {}
+public record TokenResponse(String accessToken, String refreshToken, long expiresInSeconds) {}

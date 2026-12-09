@@ -1,0 +1,99 @@
+package com.carped.inventory.api;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class LocationApiTest extends ApiTest {
+
+    private String path(long id) { return jdbc.queryForObject("SELECT path FROM location WHERE id=?", String.class, id); }
+    private int depth(long id) { return jdbc.queryForObject("SELECT depth FROM location WHERE id=?", Integer.class, id); }
+
+    @Test void buildsAnArbitraryDepthHierarchyWithoutFixedLevels() throws Exception {
+        String t = adminToken(), s = uid();
+        long sede = newLocation(t, null, "SEDE", "Sede " + s);
+        long alm = newLocation(t, sede, "ALMACEN", "Almacén central");
+        long altillo = newLocation(t, alm, "ALTILLO", "Altillo");
+        long estante = newLocation(t, altillo, "ESTANTE", "Estante A");
+        long nivel = newLocation(t, estante, "NIVEL", "Nivel 2");
+        long patio = newLocation(t, alm, "PATIO", "Patio");                 // otra rama con menos niveles
+
+        assertEquals("/" + sede + "/" + alm + "/" + altillo + "/" + estante + "/" + nivel + "/", path(nivel));
+        assertEquals(4, depth(nivel));
+        assertEquals(2, depth(patio));
+    }
+
+    @Test void treeEndpointReturnsNestedNodesWithSubtreeAssetCounts() throws Exception {
+        String t = adminToken(), s = uid();
+        long cat = newCategory(t);
+        long alm = newLocation(t, null, "ALMACEN", "Almacén " + s);
+        long altillo = newLocation(t, alm, "ALTILLO", "Altillo");
+        newAsset(t, cat, altillo, "Taladro"); newAsset(t, cat, altillo, "Sierra"); newAsset(t, cat, alm, "Escalera");
+
+        String json = get(t, "/api/v1/locations/tree").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        int total = ((java.util.List<Integer>) com.jayway.jsonpath.JsonPath.read(json, "$[?(@.id==" + alm + ")].assetCount")).get(0);
+        int inner = ((java.util.List<Integer>) com.jayway.jsonpath.JsonPath.read(json, "$[?(@.id==" + alm + ")].children[0].assetCount")).get(0);
+        assertEquals(3, total);          // incluye los del subárbol
+        assertEquals(2, inner);
+    }
+
+    @Test void movingANodeRewritesPathAndDepthOfItsWholeSubtreeAndKeepsAssetsInPlace() throws Exception {
+        String t = adminToken(), s = uid();
+        long cat = newCategory(t);
+        long alm = newLocation(t, null, "ALMACEN", "Almacén " + s);
+        long altillo = newLocation(t, alm, "ALTILLO", "Altillo");
+        long cuarto2 = newLocation(t, alm, "CUARTO", "Cuarto 2");
+        long estante = newLocation(t, altillo, "ESTANTE", "Estante A");
+        long nivel = newLocation(t, estante, "NIVEL", "Nivel 1");
+        long asset = newAsset(t, cat, nivel, "Taladro");
+
+        post(t, "/api/v1/locations/" + estante + "/move", "{\"newParentId\":" + cuarto2 + "}").andExpect(status().isOk());
+
+        assertEquals("/" + alm + "/" + cuarto2 + "/" + estante + "/", path(estante));
+        assertEquals("/" + alm + "/" + cuarto2 + "/" + estante + "/" + nivel + "/", path(nivel));
+        assertEquals(3, depth(nivel));
+        assertEquals(nivel, jdbc.queryForObject("SELECT current_location_id FROM asset WHERE id=?", Long.class, asset));   // el activo no se movió
+        get(t, "/api/v1/assets?locationId=" + cuarto2).andExpect(jsonPath("$.total").value(1));
+        get(t, "/api/v1/assets?locationId=" + altillo).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test void cannotMoveANodeInsideItsOwnDescendants() throws Exception {
+        String t = adminToken();
+        long a = newLocation(t, null, "ALMACEN", "A-" + uid());
+        long b = newLocation(t, a, "ZONA", "B");
+        long c = newLocation(t, b, "ESTANTE", "C");
+        post(t, "/api/v1/locations/" + a + "/move", "{\"newParentId\":" + c + "}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LOCATION_CYCLE"));
+        post(t, "/api/v1/locations/" + a + "/move", "{\"newParentId\":" + a + "}").andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test void siblingsCannotShareNameButDifferentParentsCan() throws Exception {
+        String t = adminToken(), s = uid();
+        long a = newLocation(t, null, "ALMACEN", "Alm-A-" + s), b = newLocation(t, null, "ALMACEN", "Alm-B-" + s);
+        newLocation(t, a, "ESTANTE", "Estante 1");
+        post(t, "/api/v1/locations", "{\"parentId\":%d,\"typeId\":%d,\"name\":\"ESTANTE 1\"}".formatted(a, typeId("ESTANTE"))).andExpect(status().isConflict());
+        newLocation(t, b, "ESTANTE", "Estante 1");     // otro padre: permitido
+    }
+
+    @Test void cannotDeactivateALocationWithAssetsOrActiveChildren() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        long alm = newLocation(t, null, "ALMACEN", "Alm-" + uid());
+        long est = newLocation(t, alm, "ESTANTE", "E1");
+        newAsset(t, cat, est, "Martillo");
+
+        post(t, "/api/v1/locations/" + alm + "/deactivate", "{}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LOCATION_HAS_CHILDREN"));
+        post(t, "/api/v1/locations/" + est + "/deactivate", "{}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LOCATION_HAS_ASSETS"));
+
+        long vacio = newLocation(t, alm, "ESTANTE", "Vacío");
+        post(t, "/api/v1/locations/" + vacio + "/deactivate", "{}").andExpect(status().isNoContent());
+        assertFalse(jdbc.queryForObject("SELECT active FROM location WHERE id=?", Boolean.class, vacio));
+    }
+
+    @Test void customLocationTypesRequireSettingsPermission() throws Exception {
+        String code = "TIPO_" + uid().toUpperCase();
+        post(tokenFor("ALMACENERO"), "/api/v1/location-types", "{\"code\":\"" + code + "\",\"name\":\"Galpón\"}").andExpect(status().isForbidden());
+        post(adminToken(), "/api/v1/location-types", "{\"code\":\"" + code + "\",\"name\":\"Galpón\"}").andExpect(status().isCreated());
+        post(adminToken(), "/api/v1/location-types", "{\"code\":\"" + code + "\",\"name\":\"Otra vez\"}").andExpect(status().isUnprocessableEntity());
+        post(adminToken(), "/api/v1/location-types", "{\"code\":\"minuscula\",\"name\":\"x\"}").andExpect(status().isBadRequest());
+    }
+}

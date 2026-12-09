@@ -1,0 +1,174 @@
+package com.carped.inventory.api;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class AssetApiTest extends ApiTest {
+
+    @Test void registeringAnAssetCreatesCodeQrIdLocationLedgerEventAndAudit() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        long alm = newLocation(t, null, "ALMACEN", "Almacén " + uid());
+        long altillo = newLocation(t, alm, "ALTILLO", "Altillo");
+        var r = post(t, "/api/v1/assets", "{\"name\":\"Taladro percutor\",\"categoryId\":%d,\"locationId\":%d,\"brand\":\"Bosch\",\"acquisitionCost\":350.50}".formatted(cat, altillo))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.matchesPattern("HER-\\d{6}")))
+                .andExpect(jsonPath("$.publicId").exists())
+                .andExpect(jsonPath("$.operationalStatus").value("DISPONIBLE"))
+                .andExpect(jsonPath("$.locationPath").value(org.hamcrest.Matchers.endsWith("Altillo")))
+                .andExpect(jsonPath("$.custodianName").doesNotExist());
+        long id = id(r);
+
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM asset_movement WHERE asset_id=? AND type='REGISTRO' AND to_location_id=?", Integer.class, id, altillo));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE entity_type='asset' AND entity_id=? AND action='CREATE'", Integer.class, id));
+
+        get(t, "/api/v1/assets/" + id + "/timeline").andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.source=='MOVEMENT' && @.type=='REGISTRO')]").exists())
+                .andExpect(jsonPath("$[?(@.source=='AUDIT' && @.type=='CREATE')]").exists());
+    }
+
+    @Test void editingChangesOnlyDataFieldsAndAuditsTheDiffButCannotMoveTheAsset() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        long loc1 = newLocation(t, null, "ALMACEN", "L1-" + uid()), loc2 = newLocation(t, null, "ALMACEN", "L2-" + uid());
+        long id = newAsset(t, cat, loc1, "Sierra");
+
+        put(t, "/api/v1/assets/" + id, "{\"name\":\"Sierra circular\",\"categoryId\":%d,\"locationId\":%d,\"physicalCondition\":\"REGULAR\"}".formatted(cat, loc2)).andExpect(status().isOk());
+
+        assertEquals(loc1, jdbc.queryForObject("SELECT current_location_id FROM asset WHERE id=?", Long.class, id));   // regla 12
+        String diff = jdbc.queryForObject("SELECT diff::text FROM audit_log WHERE entity_type='asset' AND entity_id=? AND action='UPDATE'", String.class, id);
+        assertTrue(diff.contains("Sierra circular") && diff.contains("REGULAR"), diff);
+        assertFalse(diff.contains("serialNumber"), "solo deben figurar los campos que cambiaron: " + diff);
+    }
+
+    @Test void searchByTextCategoryLocationSubtreeAndComputedStatus() throws Exception {
+        String t = adminToken(), s = "Zx" + uid();
+        long cat = newCategory(t), emp = newEmployee(t, "Carlos");
+        long alm = newLocation(t, null, "ALMACEN", "Alm-" + uid());
+        long est = newLocation(t, alm, "ESTANTE", "E1");
+        long free = newAsset(t, cat, est, s + " libre");
+        long taken = newAsset(t, cat, est, s + " asignado");
+        openCustody(taken, emp);
+
+        get(t, "/api/v1/assets?q=" + s).andExpect(jsonPath("$.total").value(2));
+        get(t, "/api/v1/assets?q=" + s + "&status=DISPONIBLE").andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(free));
+        get(t, "/api/v1/assets?q=" + s + "&status=ASIGNADO").andExpect(jsonPath("$.items[0].id").value(taken))
+                .andExpect(jsonPath("$.items[0].custodianName").value("Carlos")).andExpect(jsonPath("$.items[0].operationalStatus").value("ASIGNADO"));
+        get(t, "/api/v1/assets?q=" + s + "&locationId=" + alm).andExpect(jsonPath("$.total").value(2));     // subárbol
+        get(t, "/api/v1/assets?q=" + s + "&categoryId=" + cat).andExpect(jsonPath("$.total").value(2));
+        get(t, "/api/v1/assets?q=" + s + "&categoryId=" + (cat + 9999)).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test void aLostAssetNeverShowsAsAvailable() throws Exception {
+        String t = adminToken();
+        long id = newAsset(t, newCategory(t), null, "Nivel láser " + uid());
+        jdbc.update("UPDATE asset SET lifecycle_status='PERDIDO' WHERE id=?", id);
+        get(t, "/api/v1/assets/" + id).andExpect(jsonPath("$.operationalStatus").value("PERDIDO"));
+        get(t, "/api/v1/assets?status=DISPONIBLE&q=Nivel").andExpect(jsonPath("$.items[?(@.id==" + id + ")]").isEmpty());
+    }
+
+    @Test void publicIdResolvesTheAssetAndQrIsAPngPointingToIt() throws Exception {
+        String t = adminToken();
+        long id = newAsset(t, newCategory(t), null, "Escalera");
+        String publicId = read(get(t, "/api/v1/assets/" + id), "$.publicId");
+
+        get(t, "/api/v1/assets/by-public-id/" + publicId).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+        get(t, "/api/v1/assets/by-public-id/" + java.util.UUID.randomUUID()).andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/assets/by-public-id/" + publicId)).andExpect(status().isUnauthorized());
+
+        byte[] png = get(t, "/api/v1/assets/" + id + "/qr.png").andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_PNG)).andReturn().getResponse().getContentAsByteArray();
+        assertEquals((byte) 0x89, png[0]); assertEquals((byte) 'P', png[1]);
+    }
+
+    @Test void qrDecodesBackToTheAssetUrl() throws Exception {
+        String t = adminToken();
+        long id = newAsset(t, newCategory(t), null, "Soldadora");
+        String publicId = read(get(t, "/api/v1/assets/" + id), "$.publicId");
+        byte[] png = get(t, "/api/v1/assets/" + id + "/qr.png?size=400").andReturn().getResponse().getContentAsByteArray();
+
+        java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+        // se reconstruye la matriz de bits desde la imagen y se decodifica con ZXing: confirma que lo impreso es lo esperado
+        int w = img.getWidth(), h = img.getHeight();
+        int[] pixels = img.getRGB(0, 0, w, h, null, 0, w);
+        var source = new com.google.zxing.RGBLuminanceSource(w, h, pixels);
+        var text = new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(source))).getText();
+        assertEquals("http://localhost:5173/a/" + publicId, text);
+    }
+
+    @Test void labelsPdfIsGeneratedForSeveralAssetsAndTemplatesAndValidatesInput() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        long a = newAsset(t, cat, null, "Taladro con nombre bastante largo para forzar el ajuste de líneas en la etiqueta"), b = newAsset(t, cat, null, "Amoladora");
+        for (long tpl : jdbc.queryForList("SELECT id FROM label_template WHERE active", Long.class)) {
+            byte[] pdf = post(t, "/api/v1/labels/pdf", "{\"assetIds\":[%d,%d],\"templateId\":%d,\"copies\":2}".formatted(a, b, tpl))
+                    .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF)).andReturn().getResponse().getContentAsByteArray();
+            assertEquals("%PDF", new String(pdf, 0, 4), "plantilla " + tpl);
+        }
+        post(t, "/api/v1/labels/pdf", "{\"assetIds\":[],\"templateId\":1}").andExpect(status().isBadRequest());
+        post(t, "/api/v1/labels/pdf", "{\"assetIds\":[999999999],\"templateId\":1}").andExpect(status().isNotFound());
+    }
+
+    @Test void categoriesRejectCyclesAndDeactivationWithAssets() throws Exception {
+        String t = adminToken();
+        long root = newCategory(t);
+        long child = id(post(t, "/api/v1/asset-categories", "{\"name\":\"Hija-" + uid() + "\",\"parentId\":" + root + "}").andExpect(status().isCreated()));
+        put(t, "/api/v1/asset-categories/" + root, "{\"name\":\"Raíz\",\"parentId\":" + child + "}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CATEGORY_CYCLE"));
+        post(t, "/api/v1/asset-categories/" + root + "/deactivate", "{}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CATEGORY_HAS_CHILDREN"));
+        newAsset(t, child, null, "Algo");
+        post(t, "/api/v1/asset-categories/" + child + "/deactivate", "{}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CATEGORY_HAS_ASSETS"));
+    }
+
+    @Test void retiredAssetCannotBeEditedAndInactiveCategoryCannotBeUsed() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        long id = newAsset(t, cat, null, "Vieja");
+        jdbc.update("UPDATE asset SET lifecycle_status='BAJA' WHERE id=?", id);
+        put(t, "/api/v1/assets/" + id, "{\"name\":\"Nueva\",\"categoryId\":" + cat + "}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ASSET_RETIRED"));
+
+        long unused = newCategory(t);
+        post(t, "/api/v1/asset-categories/" + unused + "/deactivate", "{}").andExpect(status().isNoContent());
+        post(t, "/api/v1/assets", "{\"name\":\"X\",\"categoryId\":" + unused + "}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CATEGORY_INVALID"));
+    }
+
+    // ---------------- adjuntos ----------------
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
+
+    @Test void imageUploadIsStoredListedAndServedBackAsThePhoto() throws Exception {
+        String t = adminToken();
+        long id = newAsset(t, newCategory(t), null, "Con foto");
+        var file = new MockMultipartFile("file", "taladro.png", "application/octet-stream", PNG);
+        long att = id(mvc.perform(multipart("/api/v1/assets/" + id + "/attachments").file(file).header("Authorization", "Bearer " + t))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.mimeType").value("image/png")));
+
+        get(t, "/api/v1/assets/" + id + "/attachments").andExpect(jsonPath("$.length()").value(1));
+        get(t, "/api/v1/assets/" + id).andExpect(jsonPath("$.photoAttachmentId").value(att));
+        byte[] back = get(t, "/api/v1/attachments/" + att + "/content").andExpect(status().isOk()).andExpect(content().contentType("image/png")).andReturn().getResponse().getContentAsByteArray();
+        assertArrayEquals(PNG, back);
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE entity_type='asset' AND entity_id=? AND diff::text LIKE '%attachmentAdded%'", Integer.class, id));
+    }
+
+    @Test void uploadTrustsTheBytesNotTheDeclaredTypeAndRejectsExecutablesAndText() throws Exception {
+        String t = adminToken();
+        long id = newAsset(t, newCategory(t), null, "Sin adjuntos raros");
+        for (byte[] bad : new byte[][]{"MZ\u0090\u0000 programa".getBytes(), "<script>alert(1)</script>".getBytes(), "hola".getBytes()}) {
+            var file = new MockMultipartFile("file", "foto.png", "image/png", bad);        // miente: dice ser PNG
+            mvc.perform(multipart("/api/v1/assets/" + id + "/attachments").file(file).header("Authorization", "Bearer " + t))
+                    .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("FILE_TYPE_NOT_ALLOWED"));
+        }
+        var empty = new MockMultipartFile("file", "vacio.png", "image/png", new byte[0]);
+        mvc.perform(multipart("/api/v1/assets/" + id + "/attachments").file(empty).header("Authorization", "Bearer " + t)).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test void auditorCanReadButNotUploadAndFileNameIsSanitized() throws Exception {
+        String admin = adminToken(), auditor = tokenFor("AUDITOR");
+        long id = newAsset(admin, newCategory(admin), null, "Perm");
+        var file = new MockMultipartFile("file", "../../etc/passwd.png", "image/png", PNG);
+        mvc.perform(multipart("/api/v1/assets/" + id + "/attachments").file(file).header("Authorization", "Bearer " + auditor)).andExpect(status().isForbidden());
+        mvc.perform(multipart("/api/v1/assets/" + id + "/attachments").file(file).header("Authorization", "Bearer " + admin)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fileName").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/"))));
+    }
+}
