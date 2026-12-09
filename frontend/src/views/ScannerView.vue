@@ -16,7 +16,7 @@ const batch = ref<Asset[]>([])
 const manual = ref('')
 const error = ref('')                 // problema con la cámara (permiso, HTTPS…)
 const notice = ref<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null)   // resultado del último escaneo
-const cameraOn = ref(false)
+const cameraOn = ref(false), starting = ref(false)
 // En celular hay dos pantallas: Escáner y Lista de escaneadas (en pantalla ancha se ven juntas).
 const view = ref<'scan' | 'list'>('scan')
 const mq = window.matchMedia('(max-width: 900px)')
@@ -37,6 +37,7 @@ const canvas = document.createElement('canvas')
 async function startCamera() {
   error.value = ''
   if (!navigator.mediaDevices?.getUserMedia) { error.value = 'La cámara requiere una conexión segura (HTTPS). Use el código manual mientras tanto.'; return }
+  starting.value = true
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
     video.value!.srcObject = stream
@@ -45,7 +46,13 @@ async function startCamera() {
     await video.value!.play()
     cameraOn.value = true
     tick()
-  } catch (e) { error.value = (e as DOMException).name === 'NotAllowedError' ? 'Permiso de cámara denegado. Habilítelo en el navegador.' : errorMessage(e) }
+  } catch (e) {
+    const name = (e as DOMException).name
+    error.value = name === 'NotAllowedError' ? 'La cámara está bloqueada para este sitio. Toque el candado junto a la dirección, elija Permisos → Cámara → Permitir y vuelva a intentar.'
+      : name === 'NotFoundError' ? 'No se encontró ninguna cámara en este dispositivo.'
+      : name === 'NotReadableError' ? 'La cámara está siendo usada por otra aplicación.'
+      : errorMessage(e)
+  } finally { starting.value = false }
 }
 function stopCamera() { clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; cameraOn.value = false; torchOn.value = false }
 async function toggleTorch() {
@@ -149,8 +156,8 @@ onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventL
         </template>
         <div v-else class="placeholder">
           <ScanLine :size="40" />
-          <p>{{ error || 'La cámara está apagada' }}</p>
-          <button class="primary" @click="startCamera"><Camera :size="18" /> Activar cámara</button>
+          <p>{{ error || (starting ? 'Esperando el permiso: acepte el aviso de cámara de su navegador.' : 'La cámara está apagada') }}</p>
+          <button class="primary" :disabled="starting" @click="startCamera"><Camera :size="18" /> {{ starting ? 'Solicitando…' : error ? 'Reintentar' : 'Activar cámara' }}</button>
         </div>
       </div>
       <p v-if="cameraOn" class="hint">Apunte a la etiqueta (QR, código de barras o Data Matrix). Cada lectura se suma a la lista.</p>
