@@ -2,4 +2,5 @@ package com.carped.inventory.identity.dto;
 
 import jakarta.validation.constraints.NotBlank;
 
-public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
+/** "login" es el usuario o el correo. Se acepta también el nombre antiguo "email". */
+public record LoginRequest(@com.fasterxml.jackson.annotation.JsonAlias("email") @NotBlank String login, @NotBlank String password) {}

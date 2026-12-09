@@ -43,7 +43,7 @@ class ReportServiceImpl implements ReportService {
             where c.status in %s and c.expected_return_at < now() order by c.expected_return_at""".formatted(OPEN)));
         REPORTS.put("movements", new Def("Movimientos", List.of("from", "to"), """
             select m.occurred_at as "Fecha", a.code as "Código", a.name as "Herramienta", m.type as "Movimiento", e.full_name as "Trabajador",
-                   lf.name as "Desde", lt.name as "Hacia", u.email as "Registró", d.number as "Comprobante", m.reason as "Motivo"
+                   lf.name as "Desde", lt.name as "Hacia", coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as "Registró", d.number as "Comprobante", m.reason as "Motivo"
             from asset_movement m join asset a on a.id = m.asset_id join app_user u on u.id = m.performed_by
             left join employee e on e.id = m.employee_id left join location lf on lf.id = m.from_location_id left join location lt on lt.id = m.to_location_id
             left join operation_document d on d.id = m.document_id

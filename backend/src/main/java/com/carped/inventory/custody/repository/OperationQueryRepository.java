@@ -19,7 +19,7 @@ public class OperationQueryRepository {
 
     public Optional<Operation> find(Long id) {
         List<Operation> header = jdbc.query("""
-            select d.id, d.type, d.number, d.status, d.created_at, u.email, d.notes,
+            select d.id, d.type, d.number, d.status, d.created_at, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as email, d.notes,
                    (select e.full_name from asset_movement m join employee e on e.id = m.employee_id
                      where m.document_id = d.id order by m.id limit 1) as employee
             from operation_document d join app_user u on u.id = d.created_by where d.id = ?""",
@@ -52,7 +52,7 @@ public class OperationQueryRepository {
         long total = jdbc.queryForObject("select count(*) from operation_document d" + where, Long.class, args.toArray());
         args.add(size); args.add((long) page * size);
         List<OperationSummary> items = jdbc.query("""
-            select d.id, d.number, d.type, d.status, d.created_at, u.email,
+            select d.id, d.number, d.type, d.status, d.created_at, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as email,
                    (select e.full_name from asset_movement m join employee e on e.id = m.employee_id where m.document_id = d.id order by m.id limit 1) as employee,
                    (select count(distinct m.asset_id) from asset_movement m where m.document_id = d.id) as assets
             from operation_document d join app_user u on u.id = d.created_by""" + where + " order by d.id desc limit ? offset ?",

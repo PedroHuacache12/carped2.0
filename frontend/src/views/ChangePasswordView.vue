@@ -33,6 +33,6 @@ async function submit() {
     <input v-model="again" type="password" placeholder="Repita la nueva contraseña" minlength="10" autocomplete="new-password" required />
     <p v-if="error" class="err">{{ error }}</p>
     <button class="primary" :disabled="busy">Guardar</button>
-    <router-link v-if="!session.me?.mustChangePassword" to="/">Cancelar</router-link>
+    <router-link v-if="!session.me?.mustChangePassword" to="/profile">Cancelar</router-link>
   </form>
 </template>

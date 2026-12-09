@@ -25,6 +25,9 @@ public class AuthController {
     @PostMapping("/change-password")
     public TokenResponse changePassword(@Valid @RequestBody ChangePasswordRequest req, Authentication auth) { return service.changePassword(auth.getName(), req); }
 
+    @PutMapping("/me")
+    public MeResponse updateMe(@Valid @RequestBody ContactRequest req, Authentication auth) { return service.updateContact(auth.getName(), req); }
+
     @GetMapping("/me")
     public MeResponse me(Authentication auth) { return service.me(auth.getName()); }
 }

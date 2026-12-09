@@ -1,6 +1,6 @@
 # Propuesta técnica y funcional — Sistema de gestión de herramientas y trazabilidad
 
-> Estado: **borrador para aprobación**. No se ha implementado nada nuevo a partir de este documento.
+> Las secciones 1 a 20 son la **propuesta original**. Para saber **cómo está el sistema hoy** (qué funciona, qué está oculto y por qué, qué falta) vaya a la **sección 22**; el avance por fases está en la 21.
 > Fecha: 2026-12-09. Idioma de la UI: español. Identificadores de código/BD/API: inglés (ver D-11).
 
 ---
@@ -757,3 +757,145 @@ En *Ubicaciones* (permiso `settings:manage`) cada empresa crea, renombra, desact
 
 ### Datos personales del usuario del sistema
 Además del correo, cada usuario guarda nombres, apellido paterno, apellido materno, sexo (M/F), DNI (8 dígitos, único), celular (9 dígitos) y dirección (migración `V7`). La pantalla pide como obligatorios nombres, apellido paterno, sexo y DNI; la API los valida si vienen, para no romper al administrador semilla, que no los tiene. El DNI y el celular no se copian al registro de auditoría. El nombre completo aparece en la barra superior y en la lista de usuarios.
+
+---
+
+## 22. Estado actual del sistema (lo que hay, lo que está oculto y por qué)
+
+Resumen para quien llega nuevo. Las secciones 1 a 20 son la propuesta original; la 21 es el avance por fases; esta sección dice **cómo está el sistema hoy**. Última actualización: 2026-12-09.
+
+### 22.1 Qué funciona hoy
+
+Uso exclusivo del área administrativa (D-1). Los trabajadores son registros, no usuarios. Requiere internet (D-3).
+
+| Pantalla (menú) | Qué permite | Permiso |
+|---|---|---|
+| Resumen | Estados, alertas (devoluciones vencidas, entregas por confirmar, traslados, incidentes, mantenimiento), actividad de 7 días, categorías, quién tiene más herramientas | `report:read` |
+| Escanear | Lee el QR de la etiqueta con la cámara, junta varias herramientas y ofrece solo las acciones válidas para todas juntas | `asset:read` |
+| Herramientas | Lista en tarjetas con foto, pestañas por estado con contador, filtros (categoría, ubicación, texto), alta, edición, ficha con QR, fotos, línea de tiempo e impresión de etiquetas PDF | `asset:read` / `asset:write` |
+| Nueva operación | Entrega, devolución, transferencia de custodia y traslado de ubicación (directo o en tránsito); un comprobante por operación | `custody:deliver` |
+| En custodia | Quién tiene qué, con filtro de devoluciones vencidas | `movement:read` |
+| Comprobantes | Detalle, PDF, confirmar recepción, recibir traslado y revertir | `movement:read` |
+| Calidad | Incidentes (daño o pérdida) con evaluación obligatoria, mantenimiento, inspecciones y baja | `quality:read` |
+| Reportes | 9 reportes en pantalla y CSV | `report:read` |
+| Ubicaciones | Pestañas **Estructura** (árbol editable) y **Tipos de ubicación** (cada empresa crea los suyos) | `location:read` / `location:manage` / `settings:manage` |
+| Personal | Trabajadores (los que reciben herramientas) | `employee:read` / `employee:write` |
+| Categorías | Árbol con alta en línea ("+ Subcategoría" sin ventana emergente) | `asset:read` / `asset:write` |
+| Usuarios | Cuentas del sistema y sus roles | `user:manage` |
+
+Roles: **Administrador**, **Almacenero** y **Auditor** (solo lectura). Supervisor y Trabajador quedan para una etapa futura (D-1).
+
+Seguridad y operación: contraseñas temporales con cambio obligatorio, límite de intentos, sesiones rotativas, cabeceras de seguridad, auditoría con diff y `X-Request-Id`, copias de seguridad probadas, contenedores y CI. Ver `docs/OPERACIONES.md`.
+
+### 22.2 Qué está oculto y por qué
+
+| Oculto | Por qué | Qué sigue existiendo |
+|---|---|---|
+| **Obras** y **Trabajos** (menú, rutas, selector de trabajo en la entrega, tarjetas del resumen y el reporte "pedido vs entregado") | El cliente indicó que **por ahora no gestionará obras ni trabajos**; mostrarlos solo agregaba ruido y obligaba a llenar datos que no usa | **Todo el backend** (API, reglas, migración V4) y sus pruebas siguen activos y probados. Solo la interfaz está oculta |
+
+Cómo se activan: compilar el frontend con `VITE_ENABLE_WORK=true` (`frontend/.env.example`). El interruptor es `src/features.ts`.
+
+Consecuencias de tenerlos ocultos:
+- Sin trabajos, un **préstamo temporal exige indicar el motivo** (D-5: antes lo cubría el trabajo).
+- **Ocultar no es proteger:** los endpoints siguen respondiendo a quien tenga un token con permisos `project:*` o `workorder:*`. Si el cliente nunca los usará y se quiere cerrar la superficie, hay que quitarlos del backend o retirar esos permisos de los roles.
+- **Limitación conocida:** `frontend/Dockerfile` no recibe `VITE_ENABLE_WORK` como argumento de construcción. Para activar los módulos en producción hay que agregar `ARG VITE_ENABLE_WORK` y pasarlo en `docker-compose.prod.yml`.
+
+### 22.3 Qué no existe y por qué
+
+| Tema | Estado | Por qué |
+|---|---|---|
+| **Modo offline** | Descartado (D-3, fase 6 eliminada) | El sistema lo usa solo el personal administrativo con conexión. Sin señal, la app avisa y no deja operar; el service worker no guarda datos ni llamadas a la API |
+| **Trabajadores como usuarios** (confirmar con su celular, reportar daños) | No existe (D-1, D-2) | Decisión del cliente: la recepción la confirma el almacenero en nombre del trabajador (`STOREKEEPER_ON_BEHALF`) |
+| **Consumibles** (stock por cantidad) | Fuera de alcance (D-6) | Requieren otra mecánica (saldo por ubicación, entradas y salidas por cantidad); este sistema sigue **unidades individuales** con historial |
+| **EPP** | Pendiente de decisión, ver 22.7 | Son un caso intermedio y requieren decisión de alcance con el cliente |
+| **Excel y PDF reales** en reportes | Solo CSV (que Excel abre) | Evita sumar una dependencia pesada; se agrega Apache POI si el cliente lo exige |
+| **Doble factor de autenticación** | No existe | Pendiente de decisión del cliente |
+| **Alta escaneando el código del fabricante** | No existe | Idea evaluada: el código de barras identifica el modelo y no la unidad, y las bases públicas de productos cubren mal las herramientas. Se necesitaría un campo "código del fabricante" y un botón "escanear para registrar" |
+| **Despliegue** | **No se desplegó nada** | Faltan decisiones: hosting, dominio final (queda impreso en el QR), HTTPS |
+
+### 22.4 Decisiones de arquitectura que se respetan
+
+1. **Custodia independiente de ubicación.** Quién es responsable de una herramienta (`custody_assignment`) y dónde está (`asset.current_location_id`) son dimensiones separadas: Juan puede ser responsable de un taladro que está en cualquier lugar.
+2. **Historial, no sobrescritura.** Ningún cambio de ubicación o de custodio ocurre sin un movimiento que lo explique en el libro mayor (`asset_movement`), protegido por triggers de la base de datos. Los errores se corrigen con reversiones, nunca editando el pasado.
+3. **Ubicaciones jerárquicas configurables.** Árbol de profundidad libre; los tipos (almacén, altillo, estante, patio…) son datos que cada empresa define desde la pantalla, no una lista fija. Un tipo en uso no se puede desactivar.
+
+### 22.5 Datos de personas
+
+- **Usuarios del sistema** y **Personal** guardan: nombres, apellido paterno, apellido materno, sexo (M/F), tipo y número de documento, celular (9 dígitos), correo y dirección. Migraciones V7 y V8.
+- **Tipo de documento** (V9): DNI (8 dígitos), carné de extranjería (9 a 12 letras o números), pasaporte (6 a 20), PTP (9 a 15) y otro (6 a 20). Un documento es único **por tipo y número**. Lo que ya existía quedó como DNI.
+- En la pantalla son obligatorios nombres, apellido paterno, sexo y documento; la API valida el formato si los datos llegan, pero no los exige (el administrador inicial no tiene datos personales).
+- En Personal, `full_name` se conserva y lo arma el sistema con los campos nuevos, porque lo usan comprobantes y reportes. Los registros antiguos solo tienen ese nombre: al editarlos hay que separarlo.
+- El documento del trabajador se muestra enmascarado salvo permiso `employee:document:read`; la auditoría nunca guarda DNI ni celular completos.
+
+### 22.6 Interfaz
+
+- **Marco fijo**: menú lateral (colapsable, con tu perfil y cierre de sesión al pie), barra superior con título y acciones de cada página, pie fijo; solo el contenido hace scroll. En celular el menú es un cajón.
+- **Sistema de diseño propio, sin librería de componentes**: variables de color y de capas (`z-index`) en `style.css`; acento rojo vino tomado del logo de Carped; iconos Lucide.
+- **Componentes reutilizables**: `AppIcon`, `StatusBadge`, `PageHeader` (envía título y acciones a la barra superior), `EmptyState`, `AssetCard`, `CategorySelect`. El menú sale de una sola lista (`src/nav.ts`).
+- **Categorías**: al asignar una herramienta solo se eligen las de **último nivel** (las que tienen subcategorías son encabezados). Es una regla de la pantalla y no del backend: ya hay herramientas guardadas en categorías principales y esa exigencia las dejaría sin poder editarse. El filtro por categoría incluye todos los niveles descendientes.
+- **Logo e iconos de la app instalable** (PWA) generados con el logo de Carped.
+
+### 22.7 EPP (cascos, guantes, botas…): pendiente de decisión
+
+**Hoy:** los EPP de más valor y con identificación propia (arnés con serie, casco con código) se registran como herramientas: entrega, devolución y comprobante funcionan. En la base de pruebas ya existe la categoría "EPPS".
+
+**No cubre** los EPP de uso diario:
+- **Stock por cantidad** ("200 pares de guantes, entregué 40, quedan 160").
+- **Tallas** (bota, casco, ropa).
+- **Vida útil y reposición** (fecha de vencimiento o de próximo cambio).
+- **Entrega sin devolución:** el EPP se entrega, el trabajador firma y queda en su historial.
+- **Registro legal de entrega de EPP** por trabajador, con firma y fecha, que exige la normativa peruana de seguridad y salud en el trabajo (Ley 29783, SUNAFIL).
+
+**Propuesta si se aprueba:** un módulo aparte dentro del mismo sistema con catálogo de EPP con tallas, stock por cantidad, entregas por trabajador con firma, alertas de reposición y vencimiento, y registro de entregas imprimible. Reutilizaría trabajadores, login, comprobantes y auditoría. Es trabajo considerable.
+
+**Decisión pendiente con el cliente:** ¿necesita control de EPP por cantidad o le basta seguir los de más valor como herramientas?
+
+### 22.7b Etiquetas para herramientas pequeñas
+
+El QR no cabe en un alicate o un destornillador, así que al imprimir se elige el **tipo de código**: **QR** (medianas y grandes; codifica la URL pública), **Código de barras Code 128** (franja angosta con el código `HER-000123`) o **Data Matrix** (más compacto que el QR; codifica `HER-000123`). Hay dos plantillas nuevas de rollo (40×15 y 30×12 mm, migración V10). Al escanear, la cámara lee los tres formatos en Chrome/Android (`BarcodeDetector`); en iPhone la cámara solo lee QR, y para barras o Data Matrix se usa un lector de mano (escribe el código y Enter en el campo manual, que ya funciona) o se teclea el código.
+
+### 22.7c Usuario de acceso y trazabilidad
+
+Cada cuenta tiene un **usuario** único (sin distinguir mayúsculas) y un **correo** único; se puede ingresar con cualquiera de los dos en un solo campo. El usuario se propone como inicial del nombre + apellido paterno sin tildes (Juan Pérez → `jperez`); si ya existe se agrega un número (`jperez2`, `jperez3`) y el administrador puede cambiarlo. La identidad real es el **id** de la cuenta: cambiar nombre, usuario o correo no rompe el historial. En el campo "Registró" de la línea de tiempo, operaciones, calidad y reportes se muestra el **nombre completo** (con el usuario como respaldo). Limitación conocida: se muestra el nombre actual de la persona, no cómo se llamaba el día de la acción. La migración V11 completa el usuario de las cuentas existentes (el administrador inicial queda como `admin`).
+
+### 22.7d Roles personalizados y permisos adicionales
+
+Los permisos de una persona = **permisos de sus roles + extras − excepciones** que el administrador marque o desmarque. Dos formas de ampliarlos:
+- **Roles y permisos** (menú Administración, permiso `role:manage`): crear un rol propio marcando permisos agrupados por módulo, o **duplicar** uno existente y ajustarlo. Los tres de fábrica (Administrador, Almacenero, Auditor) son de solo lectura y no se borran; un rol asignado a usuarios no se puede eliminar.
+- **Permisos por usuario**: en el formulario del usuario, al elegir roles se marcan sus permisos en la segunda columna y el administrador puede **marcar o desmarcar** cualquiera para esa persona (se guardan como extras o como excepciones “quitado”; hay un botón para restablecer a los del rol). En la lista aparece “(ajustado)”.
+
+Los permisos viajan en el token de acceso, así que al cambiar un rol o los permisos de un usuario se cierran sus sesiones: el cambio aplica en cuanto vence el token actual y la persona vuelve a entrar. Todo queda en la auditoría. Nota: quien tiene `user:manage` puede asignar roles y permisos (incluido Administrador); por eso ese permiso debe darse solo a personas de plena confianza.
+
+### 22.7e Despliegue en la nube (Railway + Vercel)
+
+Guía completa en [DESPLIEGUE.md](DESPLIEGUE.md). El backend arranca en producción sin secretos manuales: el esquema lo crea Flyway, `JWT_SECRET` se genera y guarda en la base si falta, la contraseña del administrador se imprime una vez en el registro si falta, y los archivos se guardan en PostgreSQL (`STORAGE_TYPE=db`, sin disco persistente). Solo se configuran a mano las direcciones del frontend (`CORS_ORIGIN`, `PUBLIC_URL`) y, en Vercel, `VITE_API_URL`. `ops/railway-setup.sh` automatiza la creación del proyecto en Railway (no probado contra una cuenta real).
+
+### 22.8 Pendientes de decisión
+
+| Tema | Detalle |
+|---|---|
+| Hosting y dominio final | El dominio queda impreso en el QR (`PUBLIC_URL`): definirlo **antes de imprimir** etiquetas reales |
+| HTTPS | Obligatorio para que la cámara funcione fuera de `localhost` |
+| Doble factor | Sin definir |
+| Excel y PDF en reportes | Hoy solo CSV |
+| Obras y trabajos | ¿Se activan más adelante? (ver 22.2) |
+| EPP | Ver 22.7 |
+| Alta por código del fabricante | Ver 22.3 |
+| Traslado de una herramienta mientras está en custodia | Hoy no se permite |
+| Pruebas en celulares reales | Android e iPhone, al desplegar |
+
+### 22.9 Base de datos y pruebas
+
+| Migración | Contenido |
+|---|---|
+| V1 | Esquema base (identidad, personal, ubicaciones, activos, custodia, libro mayor, documentos, adjuntos, auditoría) |
+| V2 | Roles y permisos semilla |
+| V3 | Refresh tokens y etiquetas |
+| V4 | Obras y trabajos |
+| V5 | Calidad (incidentes, mantenimiento, inspecciones) |
+| V6 | Política de contraseñas (cambio obligatorio) |
+| V7 | Datos personales del usuario |
+| V8 | Datos personales del trabajador |
+| V9 | Tipo de documento |
+
+**98 pruebas de integración** sobre PostgreSQL real (Testcontainers) pasan. El frontend compila sin errores de tipos y `npm audit` no reporta vulnerabilidades.

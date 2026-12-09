@@ -59,6 +59,13 @@ public class AttachmentServiceImpl implements AttachmentService {
     @Transactional(readOnly = true)
     public Attachment metadata(Long id) { return repo.findById(id).orElseThrow(() -> new NotFoundException("Adjunto no encontrado: " + id)); }
 
+    /** Quita el adjunto de la herramienta (el archivo queda en disco; la auditoría conserva quién y cuándo). */
+    public void delete(Long id) {
+        Attachment a = metadata(id);
+        repo.delete(a);
+        audit.other("asset", a.getOwnerId(), "OTHER", Map.of("attachmentRemoved", a.getFileName(), "attachmentId", a.getId()));
+    }
+
     public byte[] content(Attachment a) { return storage.read(a.getStorageKey()); }
 
     /** Tipo real a partir de los primeros bytes. */

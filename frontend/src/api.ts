@@ -57,6 +57,7 @@ export const api = {
   /** Operaciones de custodia: la clave de idempotencia evita duplicados si se reintenta o se hace doble clic. */
   operate: <T>(path: string, body: unknown, key: string) => send('POST', path, JSON.stringify(body ?? {}), true, true, { 'Idempotency-Key': key }).then(r => parse<T>(r)),
   put: <T>(path: string, body: unknown) => send('PUT', path, JSON.stringify(body)).then(r => parse<T>(r)),
+  del: (path: string) => send('DELETE', path).then(r => parse<null>(r)),
   upload: <T>(path: string, file: File) => {
     const form = new FormData()
     form.append('file', file)

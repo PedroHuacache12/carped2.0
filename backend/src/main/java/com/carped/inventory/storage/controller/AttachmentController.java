@@ -21,6 +21,9 @@ public class AttachmentController {
     @GetMapping("/assets/{assetId}/attachments") @PreAuthorize("hasAuthority('asset:read')")
     public List<AttachmentResponse> list(@PathVariable Long assetId) { return service.listForAsset(assetId); }
 
+    @DeleteMapping("/attachments/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasAuthority('asset:write')")
+    public void delete(@PathVariable Long id) { service.delete(id); }
+
     @GetMapping("/attachments/{id}/content") @PreAuthorize("hasAuthority('asset:read')")
     public ResponseEntity<byte[]> content(@PathVariable Long id) {
         Attachment a = service.metadata(id);

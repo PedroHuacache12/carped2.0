@@ -1,5 +1,6 @@
 package com.carped.inventory.api;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,6 +10,92 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthAndUsersTest extends ApiTest {
 
     private String refreshBody(String t) { return "{\"refreshToken\":\"" + t + "\"}"; }
+
+    private long newUser(String t, String first, String pat, String doc) throws Exception {
+        return id(post(t, "/api/v1/users", ("{\"email\":\"%s@carped.pe\",\"password\":\"clave-larga-123\",\"roles\":[\"AUDITOR\"],\"firstName\":\"%s\",\"paternalSurname\":\"%s\",\"documentType\":\"DNI\",\"documentNumber\":\"%s\"}")
+                .formatted(uid(), first, pat, doc)).andExpect(status().isCreated()));
+    }
+
+    @Test void usernameIsGeneratedUniqueAndLoginWorksByUsernameOrEmail() throws Exception {
+        String t = adminToken();
+        String pat = "Pérez" + uid().replaceAll("[^a-z]", "x");                       // apellido propio de esta prueba, sin choques
+        String base = "j" + java.text.Normalizer.normalize(pat, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase();
+        long a = newUser(t, "Juan", pat, "40000001"), b = newUser(t, "Julio", pat, "40000002");
+        get(t, "/api/v1/users").andExpect(jsonPath("$[?(@.id==" + a + ")].username").value(base)).andExpect(jsonPath("$[?(@.id==" + b + ")].username").value(base + "2"));
+        // el administrador puede fijar uno propio, pero no repetido (sin distinguir mayúsculas)
+        put(t, "/api/v1/users/" + b, "{\"active\":true,\"roles\":[\"AUDITOR\"],\"username\":\"" + base + "\"}").andExpect(status().isUnprocessableEntity());
+        put(t, "/api/v1/users/" + b, "{\"active\":true,\"roles\":[\"AUDITOR\"],\"username\":\"" + base + "-b\"}").andExpect(status().isOk());
+        String email = jdbc.queryForObject("SELECT email FROM app_user WHERE id = ?", String.class, a);
+        jdbc.update("UPDATE app_user SET must_change_password = false WHERE id = ?", a);
+        loginRaw(base.toUpperCase(), "clave-larga-123").andExpect(status().isOk());            // por usuario
+        loginRaw(email, "clave-larga-123").andExpect(status().isOk());                          // por correo
+        loginRaw(base, "mala").andExpect(status().isUnauthorized());
+        loginRaw("admin", "cambiar123").andExpect(status().isOk());                             // el admin inicial
+    }
+
+    @Test void customRolesGrantExactlyTheirPermissionsAndAreProtected() throws Exception {
+        String t = adminToken();
+        String name = "Rol Ñandú " + uid();
+        long role = id(post(t, "/api/v1/roles", "{\"name\":\"%s\",\"permissions\":[\"asset:read\",\"audit:read\"]}".formatted(name)).andExpect(status().isCreated()).andExpect(jsonPath("$.system").value(false)));
+        String code = jdbc.queryForObject("SELECT code FROM role WHERE id = ?", String.class, role);
+        assertTrue(code.startsWith("ROL_NANDU_"), code);
+        String email = uid() + "@carped.pe";
+        post(t, "/api/v1/users", "{\"email\":\"%s\",\"password\":\"clave-larga-123\",\"roles\":[\"%s\"]}".formatted(email, code)).andExpect(status().isCreated());
+        String refresh = JsonPath.read(loginRaw(email, "clave-larga-123").andReturn().getResponse().getContentAsString(), "$.refreshToken");
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions.length()").value(2));
+
+        delete(t, "/api/v1/roles/" + role).andExpect(status().isUnprocessableEntity());                 // en uso
+        put(t, "/api/v1/roles/" + role, "{\"name\":\"%s\",\"permissions\":[\"asset:read\",\"asset:write\",\"audit:read\"]}".formatted(name)).andExpect(status().isOk());
+        mvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON).content(refreshBody(refresh))).andExpect(status().isUnauthorized());   // sesiones cerradas
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions.length()").value(3));
+
+        long admin = jdbc.queryForObject("SELECT id FROM role WHERE code = 'ADMIN'", Long.class);
+        put(t, "/api/v1/roles/" + admin, "{\"name\":\"X\",\"permissions\":[\"asset:read\"]}").andExpect(status().isUnprocessableEntity());   // de fábrica
+        delete(t, "/api/v1/roles/" + admin).andExpect(status().isUnprocessableEntity());
+        post(t, "/api/v1/roles", "{\"name\":\"Mal\",\"permissions\":[\"no:existe\"]}").andExpect(status().isUnprocessableEntity());
+        post(tokenFor("AUDITOR"), "/api/v1/roles", "{\"name\":\"Otro\",\"permissions\":[\"asset:read\"]}").andExpect(status().isForbidden());
+        jdbc.update("DELETE FROM user_role WHERE role_id = ?", role);
+        delete(t, "/api/v1/roles/" + role).andExpect(status().isNoContent());
+    }
+
+    @Test void extraPermissionsAreAddedToTheRolesAndCanBeRemoved() throws Exception {
+        String t = adminToken();
+        String email = uid() + "@carped.pe";
+        long u = id(post(t, "/api/v1/users", "{\"email\":\"%s\",\"password\":\"clave-larga-123\",\"roles\":[\"AUDITOR\"],\"extraPermissions\":[\"asset:write\"]}".formatted(email)).andExpect(status().isCreated()));
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItems("asset:write", "audit:read")));
+        get(t, "/api/v1/users").andExpect(jsonPath("$[?(@.id==" + u + ")].extraPermissions[0]").value("asset:write"));
+        put(t, "/api/v1/users/" + u, "{\"active\":true,\"roles\":[\"AUDITOR\"],\"extraPermissions\":[\"no:existe\"]}").andExpect(status().isUnprocessableEntity());
+        put(t, "/api/v1/users/" + u, "{\"active\":true,\"roles\":[\"AUDITOR\"]}").andExpect(status().isOk());
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("asset:write"))));
+    }
+
+    @Test void aPermissionGivenByTheRoleCanBeRemovedFromOneUser() throws Exception {
+        String t = adminToken();
+        String email = uid() + "@carped.pe";
+        long u = id(post(t, "/api/v1/users", "{\"email\":\"%s\",\"password\":\"clave-larga-123\",\"roles\":[\"AUDITOR\"],\"deniedPermissions\":[\"audit:read\"]}".formatted(email)).andExpect(status().isCreated()));
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItem("asset:read")))
+                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("audit:read"))));
+        get(t, "/api/v1/users").andExpect(jsonPath("$[?(@.id==" + u + ")].deniedPermissions[0]").value("audit:read"));
+        put(t, "/api/v1/users/" + u, "{\"active\":true,\"roles\":[\"AUDITOR\"]}").andExpect(status().isOk());      // sin excepciones vuelve a lo del rol
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItem("audit:read")));
+    }
+
+    @Test void meReturnsTheProfileDataSavedByTheAdministrator() throws Exception {
+        String t = adminToken();
+        String email = uid() + "@carped.pe";
+        post(t, "/api/v1/users", ("{\"email\":\"%s\",\"password\":\"clave-larga-123\",\"roles\":[\"AUDITOR\"],\"firstName\":\"Ana\",\"paternalSurname\":\"Rojas\",\"documentType\":\"DNI\",\"documentNumber\":\"45000111\",\"phone\":\"912345678\",\"address\":\"Av. Lima 123\"}").formatted(email)).andExpect(status().isCreated());
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentType").value("DNI")).andExpect(jsonPath("$.documentNumber").value("45000111"))
+                .andExpect(jsonPath("$.phone").value("912345678")).andExpect(jsonPath("$.address").value("Av. Lima 123"));
+    }
+
+    @Test void anyoneEditsOnlyTheirOwnContactData() throws Exception {
+        String t = adminToken();
+        put(t, "/api/v1/auth/me", "{\"phone\":\"987654321\",\"address\":\"Av. Lima 123\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.phone").value("987654321")).andExpect(jsonPath("$.address").value("Av. Lima 123")).andExpect(jsonPath("$.username").value("admin"));
+        put(t, "/api/v1/auth/me", "{\"phone\":\"123\"}").andExpect(status().isBadRequest());
+        put(t, "/api/v1/auth/me", "{}").andExpect(status().isOk()).andExpect(jsonPath("$.phone").doesNotExist());
+    }
 
     @Test void refreshTokenRotatesAndReuseKillsTheSession() throws Exception {
         var login = loginRaw("admin@carped.pe", "cambiar123").andExpect(status().isOk());

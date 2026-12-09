@@ -35,10 +35,21 @@ async function startCamera() {
 }
 function stopCamera() { clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; cameraOn.value = false }
 
+// Chrome/Android lee QR, Code 128 y Data Matrix de forma nativa; el resto usa jsQR (solo QR).
+type Detector = { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]> }
+let detector: Detector | null = null
+const BD = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector
+void BD?.getSupportedFormats().then(f => {
+  const formats = ['qr_code', 'code_128', 'data_matrix'].filter(x => f.includes(x))
+  if (formats.length) detector = new BD({ formats })
+}).catch(() => {})
+
 function tick() {
   const v = video.value
   if (!cameraOn.value || !v) return
-  if (v.readyState >= 2 && v.videoWidth) {
+  if (detector && v.readyState >= 2) {
+    detector.detect(v).then(r => { if (r[0]?.rawValue) onText(r[0].rawValue) }).catch(() => {})
+  } else if (v.readyState >= 2 && v.videoWidth) {
     const scale = Math.min(1, 640 / v.videoWidth)
     canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale)
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!

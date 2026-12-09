@@ -42,9 +42,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Transactional
     public TokenResponse login(LoginRequest req, String ip) {
-        String email = req.email().trim().toLowerCase();
+        String email = req.login().trim().toLowerCase();
         throttle.check(email, ip);
-        AppUser u = users.findByEmailAndActiveTrue(email)
+        AppUser u = users.findActiveByLogin(email)
                 .filter(x -> encoder.matches(req.password(), x.getPasswordHash()))
                 .orElse(null);
         if (u == null) { throttle.failed(email, ip); throw new InvalidCredentialsException(); }
@@ -79,9 +79,19 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(readOnly = true)
     public MeResponse me(String email) {
         AppUser u = users.findByEmailAndActiveTrue(email).orElseThrow(InvalidCredentialsException::new);
-        return new MeResponse(u.getEmail(), u.fullName(),
+        return new MeResponse(u.getEmail(), u.getUsername(), u.fullName(), u.getDocumentType(), u.getDocumentNumber(), u.getPhone(), u.getAddress(),
                 u.getRoles().stream().map(Role::getCode).sorted().toList(),
                 u.permissionCodes().stream().sorted().toList(), u.isMustChangePassword());
+    }
+
+    /** Cada persona edita solo su celular y su dirección; el resto de sus datos lo gestiona el administrador. */
+    @Transactional
+    public MeResponse updateContact(String email, ContactRequest req) {
+        AppUser u = users.findByEmailAndActiveTrue(email).orElseThrow(InvalidCredentialsException::new);
+        String phone = req.phone() == null || req.phone().isBlank() ? null : req.phone(), address = req.address() == null || req.address().isBlank() ? null : req.address().trim();
+        audit.updated("user", u.getId(), Map.of("phone", String.valueOf(u.getPhone()), "address", String.valueOf(u.getAddress())), Map.of("phone", String.valueOf(phone), "address", String.valueOf(address)));
+        u.setPhone(phone); u.setAddress(address);
+        return me(email);
     }
 
     /** Cambia la contraseña, cierra todas las demás sesiones y entrega una sesión nueva sin la restricción de cambio. */

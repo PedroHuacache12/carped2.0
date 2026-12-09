@@ -22,5 +22,5 @@ public class UserController {
     @PutMapping("/users/{id}")
     public UserResponse update(@PathVariable Long id, @Valid @RequestBody UserUpdateRequest req) { return service.update(id, req); }
 
-    @GetMapping("/roles") public List<RoleResponse> roles() { return service.roles(); }
+    @GetMapping("/roles") @PreAuthorize("hasAnyAuthority('user:manage','role:manage')") public List<RoleResponse> roles() { return service.roles(); }
 }

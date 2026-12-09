@@ -20,7 +20,7 @@ public class QualityQueryRepository {
             rs.getObject("reported_at", OffsetDateTime.class), rs.getString("employee"), rs.getString("decision"), rs.getString("resolution"),
             rs.getObject("resolved_at", OffsetDateTime.class));
     private static final String INCIDENT_SQL = """
-        select x.id, x.asset_id, a.code, a.name, x.type, x.status, x.description, u.email as reporter, x.reported_at, e.full_name as employee,
+        select x.id, x.asset_id, a.code, a.name, x.type, x.status, x.description, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as reporter, x.reported_at, e.full_name as employee,
                x.decision, x.resolution, x.resolved_at
         from incident x join asset a on a.id = x.asset_id join app_user u on u.id = x.reported_by left join employee e on e.id = x.employee_id""";
 
@@ -37,7 +37,7 @@ public class QualityQueryRepository {
             rs.getString("name"), (Long) rs.getObject("incident_id"), rs.getString("email"), rs.getObject("inspected_at", OffsetDateTime.class),
             rs.getString("result"), rs.getString("condition_found"), rs.getString("notes"));
     private static final String INSPECTION_SQL = """
-        select x.id, x.asset_id, a.code, a.name, x.incident_id, u.email, x.inspected_at, x.result, x.condition_found, x.notes
+        select x.id, x.asset_id, a.code, a.name, x.incident_id, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as email, x.inspected_at, x.result, x.condition_found, x.notes
         from inspection x join asset a on a.id = x.asset_id join app_user u on u.id = x.inspected_by""";
 
     public InspectionResponse inspection(Long id) { return jdbc.query(INSPECTION_SQL + " where x.id = ?", INSPECTION, id).stream().findFirst().orElse(null); }

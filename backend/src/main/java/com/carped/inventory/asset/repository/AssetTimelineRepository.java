@@ -16,7 +16,7 @@ public class AssetTimelineRepository {
 
     public List<TimelineEntry> forAsset(Long assetId) {
         List<TimelineEntry> out = new ArrayList<>(jdbc.query("""
-            select m.id, m.type, m.occurred_at, u.email as by_user, e.full_name as employee,
+            select m.id, m.type, m.occurred_at, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as by_user, e.full_name as employee,
                    lf.name as from_loc, lt.name as to_loc, m.reason, m.notes
             from asset_movement m
             join app_user u on u.id = m.performed_by
@@ -28,7 +28,7 @@ public class AssetTimelineRepository {
                         rs.getString("by_user"), rs.getString("employee"), rs.getString("from_loc"), rs.getString("to_loc"),
                         rs.getString("reason"), rs.getString("notes"), null), assetId));
         out.addAll(jdbc.query("""
-            select a.id, a.action, a.changed_at, u.email as by_user, a.diff::text as diff
+            select a.id, a.action, a.changed_at, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as by_user, a.diff::text as diff
             from audit_log a left join app_user u on u.id = a.changed_by
             where a.entity_type = 'asset' and a.entity_id = ?""",
                 (rs, i) -> new TimelineEntry("AUDIT", rs.getLong("id"), rs.getObject("changed_at", OffsetDateTime.class), rs.getString("action"),

@@ -9,5 +9,6 @@ public interface AttachmentService {
     AttachmentResponse uploadToAsset(Long assetId, MultipartFile file);
     List<AttachmentResponse> listForAsset(Long assetId);
     Attachment metadata(Long id);
+    void delete(Long id);
     byte[] content(Attachment attachment);
 }

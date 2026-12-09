@@ -40,7 +40,7 @@ public abstract class ApiTest {
     /** Token de un usuario de prueba con el rol dado (lo crea si no existe). */
     protected String tokenFor(String role) throws Exception {
         String email = role.toLowerCase() + "-test@carped.pe";
-        jdbc.update("INSERT INTO app_user(email, password_hash) VALUES (?, ?) ON CONFLICT (email) DO NOTHING", email, encoder.encode(PASSWORD));
+        jdbc.update("INSERT INTO app_user(email, username, password_hash) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING", email, role.toLowerCase() + "-test", encoder.encode(PASSWORD));
         jdbc.update("INSERT INTO user_role SELECT u.id, r.id FROM app_user u, role r WHERE u.email = ? AND r.code = ? ON CONFLICT DO NOTHING", email, role);
         return login(email, PASSWORD);
     }
@@ -58,6 +58,9 @@ public abstract class ApiTest {
     }
     protected ResultActions post(String token, String url, String json) throws Exception {
         return mvc.perform(MockMvcRequestBuilders.post(url).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+    protected ResultActions delete(String token, String url) throws Exception {
+        return mvc.perform(MockMvcRequestBuilders.delete(url).header("Authorization", "Bearer " + token));
     }
     protected ResultActions put(String token, String url, String json) throws Exception {
         return mvc.perform(MockMvcRequestBuilders.put(url).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(json));

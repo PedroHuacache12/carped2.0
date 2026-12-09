@@ -13,8 +13,8 @@ export async function loadSession(): Promise<boolean> {
   catch { clearTokens(); return false }
 }
 
-export async function login(email: string, password: string) {
-  saveTokens(await api.post('/auth/login', { email, password }))
+export async function login(login: string, password: string) {
+  saveTokens(await api.post('/auth/login', { login, password }))
   session.me = await api.get<Me>('/auth/me')
 }
 

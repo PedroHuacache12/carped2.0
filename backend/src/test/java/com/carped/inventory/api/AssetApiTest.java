@@ -104,10 +104,13 @@ class AssetApiTest extends ApiTest {
         long cat = newCategory(t);
         long a = newAsset(t, cat, null, "Taladro con nombre bastante largo para forzar el ajuste de líneas en la etiqueta"), b = newAsset(t, cat, null, "Amoladora");
         for (long tpl : jdbc.queryForList("SELECT id FROM label_template WHERE active", Long.class)) {
-            byte[] pdf = post(t, "/api/v1/labels/pdf", "{\"assetIds\":[%d,%d],\"templateId\":%d,\"copies\":2}".formatted(a, b, tpl))
-                    .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF)).andReturn().getResponse().getContentAsByteArray();
-            assertEquals("%PDF", new String(pdf, 0, 4), "plantilla " + tpl);
+            for (String mark : new String[]{"QR", "CODE128", "DATAMATRIX"}) {
+                byte[] pdf = post(t, "/api/v1/labels/pdf", "{\"assetIds\":[%d,%d],\"templateId\":%d,\"copies\":2,\"mark\":\"%s\"}".formatted(a, b, tpl, mark))
+                        .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF)).andReturn().getResponse().getContentAsByteArray();
+                assertEquals("%PDF", new String(pdf, 0, 4), "plantilla " + tpl + " " + mark);
+            }
         }
+        post(t, "/api/v1/labels/pdf", "{\"assetIds\":[%d],\"templateId\":1,\"mark\":\"XYZ\"}".formatted(a)).andExpect(status().isBadRequest());
         post(t, "/api/v1/labels/pdf", "{\"assetIds\":[],\"templateId\":1}").andExpect(status().isBadRequest());
         post(t, "/api/v1/labels/pdf", "{\"assetIds\":[999999999],\"templateId\":1}").andExpect(status().isNotFound());
     }
@@ -150,6 +153,10 @@ class AssetApiTest extends ApiTest {
         byte[] back = get(t, "/api/v1/attachments/" + att + "/content").andExpect(status().isOk()).andExpect(content().contentType("image/png")).andReturn().getResponse().getContentAsByteArray();
         assertArrayEquals(PNG, back);
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE entity_type='asset' AND entity_id=? AND diff::text LIKE '%attachmentAdded%'", Integer.class, id));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/attachments/" + att).header("Authorization", "Bearer " + t)).andExpect(status().isNoContent());
+        get(t, "/api/v1/assets/" + id + "/attachments").andExpect(jsonPath("$.length()").value(0));
+        get(t, "/api/v1/assets/" + id).andExpect(jsonPath("$.photoAttachmentId").doesNotExist());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE entity_type='asset' AND entity_id=? AND diff::text LIKE '%attachmentRemoved%'", Integer.class, id));
     }
 
     @Test void uploadTrustsTheBytesNotTheDeclaredTypeAndRejectsExecutablesAndText() throws Exception {

@@ -1,6 +1,6 @@
 export interface Page<T> { items: T[]; page: number; size: number; total: number; totalPages: number }
 
-export interface Me { email: string; fullName: string; roles: string[]; permissions: string[]; mustChangePassword: boolean }
+export interface Me { email: string; username: string; fullName: string; documentType: string | null; documentNumber: string | null; phone: string | null; address: string | null; roles: string[]; permissions: string[]; mustChangePassword: boolean }
 
 export interface Category { id: number; parentId: number | null; name: string }
 
@@ -35,11 +35,12 @@ export interface TimelineEntry {
 }
 
 export interface AppUser {
-  id: number; email: string; active: boolean; employeeId: number | null; roles: string[]
+  id: number; email: string; username: string; extraPermissions: string[]; deniedPermissions: string[]; active: boolean; employeeId: number | null; roles: string[]
   fullName: string; firstName: string | null; paternalSurname: string | null; maternalSurname: string | null
   sex: 'M' | 'F' | null; documentType: string | null; documentNumber: string | null; phone: string | null; address: string | null
 }
-export interface Role { code: string; name: string; permissions: string[] }
+export interface Role { id: number; code: string; name: string; system: boolean; userCount: number; permissions: string[] }
+export interface Permission { code: string; description: string }
 export interface LabelTemplate { id: number; name: string; columns: number; rows: number }
 
 export interface OpLine { movementId: number; assetId: number; assetCode: string; assetName: string; movementType: string; employee: string | null

@@ -166,3 +166,87 @@ dl { display: grid; grid-template-columns: 170px 1fr; gap: .45rem .8rem; margin:
 /* Casillas: nunca se estiran como los demás campos; la etiqueta va en línea con su texto */
 input[type=checkbox], input[type=radio] { flex: 0 0 auto !important; width: 1rem; height: 1rem; margin: 0; }
 label:has(> input[type=checkbox]) { display: flex; align-items: center; gap: .55rem; font-weight: 400; color: var(--text); font-size: .9rem; cursor: pointer; }
+
+/* Adjuntos (fotos y documentos) */
+label.upload { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .9rem; border: 1px dashed var(--c); color: var(--c); border-radius: 8px; cursor: pointer; font-weight: 600; background: var(--c-soft); }
+label.upload:hover { background: #f6dce2; }
+ul.files { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
+ul.files li { display: flex; align-items: center; gap: .75rem; padding: .4rem; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; }
+ul.files .thumb { width: 52px; height: 52px; flex: none; padding: 0; display: grid; place-items: center; overflow: hidden; background: #f3f4f6; border-radius: 6px; color: #6b7280; }
+ul.files .thumb img { width: 100%; height: 100%; object-fit: cover; }
+ul.files .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+ul.files .meta .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.files .tag { font-size: .72rem; font-weight: 700; color: var(--c); background: var(--c-soft); padding: .15rem .5rem; border-radius: 99px; }
+ul.files button.danger { border: 0; background: none; padding: .35rem; }
+
+/* Mi perfil */
+.profile-head { display: flex; align-items: center; gap: 1rem; }
+.avatar.big { width: 64px; height: 64px; font-size: 1.6rem; flex: none; }
+.chips { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .4rem; }
+.chips .tag { font-size: .72rem; font-weight: 700; color: var(--c); background: var(--c-soft); padding: .15rem .5rem; border-radius: 99px; }
+.profile { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; max-width: 1100px; }
+.profile .card { margin-bottom: 0; } .profile .card h3 { margin: 0 0 .8rem; }
+.profile .wide { grid-column: 1 / -1; }
+.profile label { display: block; margin-bottom: .8rem; }
+.facts { display: block; margin: 0 0 .8rem; }
+.facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .6rem 0; border-bottom: 1px solid var(--bd); }
+.facts > div:first-child { padding-top: 0; }
+.facts dt { color: var(--muted); margin: 0; } .facts dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.facts dd.muted { font-weight: 400; }
+.profile .security { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.profile .security h3 { margin-bottom: .2rem; } .profile .security p { margin: 0; }
+p.ok { color: #15803d; margin: 0 0 .6rem; }
+@media (max-width: 760px) { .profile { grid-template-columns: 1fr; } }
+
+/* Selector de permisos */
+.perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .9rem 1.2rem; }
+.perms h4 { margin: 0 0 .3rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.perms label { display: flex; gap: .5rem; align-items: flex-start; margin: 0 0 .25rem; font-size: .88rem; }
+.perms label.off { opacity: .7; }
+.perms input { margin-top: .15rem; }
+.roles-grid td .tag { margin: 0 .25rem .25rem 0; display: inline-block; }
+
+/* Formularios largos en modal: secciones y tarjetas de rol */
+h4.sec { grid-column: 1 / -1; margin: .6rem 0 0; padding-bottom: .35rem; border-bottom: 1px solid var(--bd); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+h4.sec:first-of-type { margin-top: 0; }
+.role-cards { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .6rem; }
+.role-card { display: flex; align-items: center; gap: .65rem; padding: .65rem .8rem; border: 1px solid var(--bd); border-radius: 10px; cursor: pointer; background: var(--surface); margin: 0; }
+.role-card:hover { border-color: var(--c); }
+.role-card.on { border-color: var(--c); background: var(--c-soft); }
+.role-card > span { display: grid; line-height: 1.25; } .role-card small { font-size: .75rem; }
+details.extra { border: 1px solid var(--bd); border-radius: 10px; padding: .6rem .8rem; }
+details.extra summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: .5rem; }
+details.extra[open] summary { margin-bottom: .4rem; }
+details.extra .tag { font-size: .72rem; color: var(--c); background: var(--c-soft); padding: .1rem .5rem; border-radius: 99px; font-weight: 700; }
+.form-foot { padding-top: .6rem; border-top: 1px solid var(--bd); margin-top: .2rem; }
+
+/* Usuario: formulario en dos columnas (datos personales | acceso y roles) */
+.modal.wide:has(.user-form) { width: min(980px, 100%); }
+.user-form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 2rem; align-items: start; }
+.user-form .col { align-content: start; }
+.user-form .col h4.sec { margin-top: 0; }
+.user-form > :not(.col) { grid-column: 1 / -1; }
+.user-form .role-cards { grid-template-columns: 1fr; gap: .4rem; }
+.user-form .role-card { padding: .5rem .75rem; }
+.user-form .role-card > span { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: .5rem; }
+@media (max-width: 760px) { .user-form { grid-template-columns: 1fr; } }
+details.extra summary::before { content: '▸'; color: var(--muted); transition: transform .15s; }
+details.extra[open] summary::before { transform: rotate(90deg); }
+details.extra summary::-webkit-details-marker { display: none; }
+
+.perm-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: 1rem; }
+.perm-head .tag { font-size: .72rem; color: var(--c); background: var(--c-soft); padding: .1rem .5rem; border-radius: 99px; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.perm-head .link { text-transform: none; letter-spacing: 0; font-size: .78rem; }
+.perm-box { max-height: 330px; overflow: auto; border: 1px solid var(--bd); border-radius: 10px; padding: .8rem; }
+.perm-box .perms { grid-template-columns: 1fr 1fr; }
+.perms .hint { color: var(--c); font-weight: 600; }
+@media (max-width: 760px) { .perm-box .perms { grid-template-columns: 1fr; } }
+.user-form .col h4.sec.perm-head { margin-top: 1.3rem; }
+
+.users-table td { vertical-align: middle; }
+.who-cell { display: inline-flex; align-items: center; gap: .6rem; }
+.users-table .tag { display: inline-block; font-size: .72rem; font-weight: 700; color: var(--c); background: var(--c-soft); padding: .15rem .55rem; border-radius: 99px; margin-right: .3rem; }
+/* Tabla de usuarios: celdas en una línea; si no cabe, la tabla hace scroll horizontal en vez de salirse de la pantalla */
+.users-table td, .users-table th { white-space: nowrap; }
+.users-table td:first-child { white-space: normal; min-width: 180px; }
+@media (max-width: 1280px) { .users-table { display: block; overflow-x: auto; max-width: 100%; } }

@@ -32,6 +32,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?defina ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD}
+      STORAGE_TYPE: local              # en un servidor propio los archivos van al volumen "files"
     volumes: [files:/data/files]
 
   web:

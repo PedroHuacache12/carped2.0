@@ -12,7 +12,6 @@ RUN addgroup -S app && adduser -S app -G app && mkdir -p /data/files && chown -R
 USER app
 COPY --from=build /app.jar /app/app.jar
 ENV SPRING_PROFILES_ACTIVE=prod JAVA_OPTS="-XX:MaxRAMPercentage=75 -Djava.security.egd=file:/dev/./urandom"
-VOLUME /data
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD wget -qO- http://localhost:8080/actuator/health | grep -q '"UP"' || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 CMD wget -qO- http://localhost:${PORT:-8080}/actuator/health | grep -q '"UP"' || exit 1
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

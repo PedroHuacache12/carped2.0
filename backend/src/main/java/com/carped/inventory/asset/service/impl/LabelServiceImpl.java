@@ -63,36 +63,75 @@ public class LabelServiceImpl implements LabelService {
                 int idx = i % perPage, col = idx % t.getColumns(), row = idx / t.getColumns();
                 float x = mm(t.getMarginLeftMm()) + col * mm(t.getLabelWidthMm().add(t.getGapXMm()));
                 float yTop = mm(t.getPageHeightMm()) - mm(t.getMarginTopMm()) - row * mm(t.getLabelHeightMm().add(t.getGapYMm()));
-                drawLabel(cb, bold, regular, ordered.get(i), x, yTop - mm(t.getLabelHeightMm()), mm(t.getLabelWidthMm()), mm(t.getLabelHeightMm()));
+                drawLabel(cb, bold, regular, ordered.get(i), req.mark() == null ? "QR" : req.mark(), x, yTop - mm(t.getLabelHeightMm()), mm(t.getLabelWidthMm()), mm(t.getLabelHeightMm()));
             }
             doc.close();
             return out.toByteArray();
         } catch (Exception e) { throw new IllegalStateException("No se pudo generar el PDF de etiquetas", e); }
     }
 
-    private void drawLabel(PdfContentByte cb, BaseFont bold, BaseFont regular, Asset a, float x, float y, float w, float h) {
+    private void drawLabel(PdfContentByte cb, BaseFont bold, BaseFont regular, Asset a, String mark, float x, float y, float w, float h) {
+        if ("CODE128".equals(mark)) { drawBarcodeLabel(cb, bold, regular, a, x, y, w, h); return; }
         float pad = Math.min(w, h) * 0.06f;
-        float qrSize = Math.min(h - 2 * pad, w * 0.5f);
-        BitMatrix m = qr.matrix(a.getPublicId());
+        float size = Math.min(h - 2 * pad, w * 0.5f);
+        // QR: URL pública. Data Matrix: solo el código (HER-000123), así el símbolo es el más pequeño posible.
+        BitMatrix m = "DATAMATRIX".equals(mark) ? dataMatrix(a.getCode()) : qr.matrix(a.getPublicId());
         int n = m.getWidth(), quiet = 2;
-        float module = qrSize / (n + 2 * quiet);
-        float qx = x + pad, qy = y + (h - qrSize) / 2;
+        float module = size / (n + 2 * quiet);
+        float qx = x + pad, qy = y + (h - size) / 2;
         cb.setColorFill(java.awt.Color.BLACK);
         for (int r = 0; r < n; r++)
-            for (int c = 0; c < n; c++)
-                if (m.get(c, r)) cb.rectangle(qx + (c + quiet) * module, qy + qrSize - (r + quiet + 1) * module, module, module);
+            for (int c = 0; c < m.getHeight(); c++)
+                if (m.get(c, r)) cb.rectangle(qx + (c + quiet) * module, qy + size - (r + quiet + 1) * module, module, module);
         cb.fill();
 
-        float tx = qx + qrSize + pad, tw = x + w - pad - tx;
+        float tx = qx + size + pad, tw = x + w - pad - tx;
         float codeSize = Math.max(7, Math.min(14, h * 0.2f));
+        codeSize = Math.min(codeSize, codeSize * tw / bold.getWidthPoint(a.getCode(), codeSize)); // que el código siempre quepa
         float nameSize = Math.max(5.5f, codeSize * 0.62f);
         float ty = y + h - pad - codeSize;
         cb.beginText();
         cb.setFontAndSize(bold, codeSize); cb.setTextMatrix(tx, ty); cb.showText(a.getCode());
         cb.setFontAndSize(regular, nameSize);
-        for (String line : wrap(regular, a.getName(), nameSize, tw, 3)) { ty -= nameSize * 1.2f; cb.setTextMatrix(tx, ty); cb.showText(line); }
-        cb.setFontAndSize(bold, nameSize * 0.85f); cb.setTextMatrix(tx, y + pad); cb.showText("CARPED SAC");
+        for (String line : wrap(regular, a.getName(), nameSize, tw, h < 20 * MM ? 2 : 3)) { ty -= nameSize * 1.2f; cb.setTextMatrix(tx, ty); cb.showText(line); }
+        if (h >= 20 * MM) { cb.setFontAndSize(bold, nameSize * 0.85f); cb.setTextMatrix(tx, y + pad); cb.showText("CARPED SAC"); }
         cb.endText();
+    }
+
+    /** Code 128 (franja de barras con el código): para herramientas angostas donde no cabe un QR. */
+    private void drawBarcodeLabel(PdfContentByte cb, BaseFont bold, BaseFont regular, Asset a, float x, float y, float w, float h) {
+        float pad = Math.min(w, h) * 0.06f;
+        BitMatrix m = code128(a.getCode());
+        int n = m.getWidth(), quiet = 10;                       // 10 módulos de silencio a cada lado, como exige el estándar
+        float module = (w - 2 * pad) / (n + 2 * quiet);
+        float barsH = h * 0.42f;
+        float bx = x + pad + quiet * module, by = y + h - pad - barsH;
+        cb.setColorFill(java.awt.Color.BLACK);
+        for (int c = 0; c < n; c++) if (m.get(c, 0)) cb.rectangle(bx + c * module, by, module, barsH);
+        cb.fill();
+
+        float codeSize = Math.max(6, Math.min(12, h * 0.2f));
+        float nameSize = Math.max(5, codeSize * 0.62f);
+        float cx = x + w / 2, ty = by - codeSize * 1.05f;
+        cb.beginText();
+        cb.setFontAndSize(bold, codeSize);
+        cb.showTextAligned(com.lowagie.text.Element.ALIGN_CENTER, a.getCode(), cx, ty, 0);
+        cb.setFontAndSize(regular, nameSize);
+        int lines = h >= 22 * MM ? 2 : 1;
+        for (String line : wrap(regular, a.getName(), nameSize, w - 2 * pad, lines)) {
+            ty -= nameSize * 1.2f;
+            if (ty < y + pad * 0.5f) break;
+            cb.showTextAligned(com.lowagie.text.Element.ALIGN_CENTER, line, cx, ty, 0);
+        }
+        cb.endText();
+    }
+
+    static BitMatrix code128(String content) {
+        return new com.google.zxing.oned.Code128Writer().encode(content, com.google.zxing.BarcodeFormat.CODE_128, 0, 1);
+    }
+
+    static BitMatrix dataMatrix(String content) {
+        return new com.google.zxing.datamatrix.DataMatrixWriter().encode(content, com.google.zxing.BarcodeFormat.DATA_MATRIX, 0, 0);
     }
 
     private static List<String> wrap(BaseFont f, String text, float size, float maxWidth, int maxLines) {

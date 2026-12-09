@@ -7,5 +7,6 @@ public interface AuthService {
     TokenResponse refresh(String refreshToken);
     void logout(String refreshToken);
     MeResponse me(String email);
+    MeResponse updateContact(String email, ContactRequest request);
     TokenResponse changePassword(String email, ChangePasswordRequest request);
 }

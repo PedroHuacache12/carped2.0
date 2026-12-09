@@ -7,6 +7,7 @@ import { api, errorMessage } from '../api'
 import AssetForm from '../components/AssetForm.vue'
 import LabelPrint from '../components/LabelPrint.vue'
 import { can } from '../session'
+import { FileText, Trash2, Upload } from 'lucide-vue-next'
 import type { Asset, Attachment, TimelineEntry } from '../types'
 
 const route = useRoute()
@@ -20,6 +21,7 @@ const error = ref('')
 const showEdit = ref(false)
 const showLabel = ref(false)
 const urls: string[] = []
+const thumbs = ref<Record<number, string>>({})
 
 async function blob(path: string) { const u = await api.blobUrl(path); urls.push(u); return u }
 
@@ -30,6 +32,7 @@ async function load() {
     attachments.value = await api.get<Attachment[]>(`/assets/${id.value}/attachments`)
     qrUrl.value = await blob(`/assets/${id.value}/qr.png?size=300`)
     photoUrl.value = asset.value.photoAttachmentId ? await blob(`/attachments/${asset.value.photoAttachmentId}/content`) : ''
+    for (const a of attachments.value) if (a.mimeType.startsWith('image/') && !thumbs.value[a.id]) thumbs.value[a.id] = await blob(`/attachments/${a.id}/content`)
     timeline.value = can('movement:read') ? await api.get<TimelineEntry[]>(`/assets/${id.value}/timeline`) : []
   } catch (e) { error.value = errorMessage(e) }
 }
@@ -44,6 +47,10 @@ async function upload(ev: Event) {
   try { await api.upload(`/assets/${id.value}/attachments`, file); await load() } catch (e) { error.value = errorMessage(e) }
   input.value = ''
 }
+async function remove(a: Attachment) {
+  if (!confirm(`¿Quitar "${a.fileName}" de esta herramienta?`)) return
+  try { await api.del(`/attachments/${a.id}`); await load() } catch (e) { error.value = errorMessage(e) }
+}
 async function open(a: Attachment) { window.open(await blob(`/attachments/${a.id}/content`), '_blank') }
 
 const fmt = (s: string) => new Date(s).toLocaleString('es-PE')
@@ -53,13 +60,23 @@ const labels: Record<string, string> = {
   name: 'Nombre', description: 'Descripción', categoryId: 'Categoría', brand: 'Marca', model: 'Modelo', serialNumber: 'Serie',
   acquiredOn: 'Adquisición', supplier: 'Proveedor', acquisitionCost: 'Costo', physicalCondition: 'Estado físico', notes: 'Observaciones',
 }
+function parseDiff(e: TimelineEntry): Record<string, unknown> { try { return e.diff ? JSON.parse(e.diff) : {} } catch { return {} } }
+function auditTitle(e: TimelineEntry): string {
+  const d = parseDiff(e)
+  if ('attachmentAdded' in d) return 'Archivo agregado'
+  if ('attachmentRemoved' in d) return 'Archivo quitado'
+  return e.type === 'CREATE' ? 'Alta de la herramienta' : 'Datos modificados'
+}
 function describeAudit(e: TimelineEntry): string {
-  if (!e.diff) return e.type
-  try {
-    const d = JSON.parse(e.diff) as Record<string, { from?: unknown; to?: unknown }>
-    if (e.type === 'CREATE') return 'Registro de datos'
-    return Object.entries(d).map(([k, v]) => v && typeof v === 'object' && 'to' in v ? `${labels[k] ?? k}: ${v.from ?? '—'} → ${v.to ?? '—'}` : `${labels[k] ?? k}: ${JSON.stringify(v)}`).join(' · ')
-  } catch { return e.diff }
+  const d = parseDiff(e)
+  if ('attachmentAdded' in d) return String(d.attachmentAdded)
+  if ('attachmentRemoved' in d) return String(d.attachmentRemoved)
+  if (e.type === 'CREATE') return ''
+  return Object.entries(d).map(([k, v]) => {
+    const t = v as { from?: unknown; to?: unknown } | null
+    if (k === 'categoryId') return 'Categoría cambiada'   // solo trae números; el nombre no está en el registro
+    return t && typeof t === 'object' && 'to' in t ? `${labels[k] ?? k}: ${t.from ?? '—'} → ${t.to ?? '—'}` : `${labels[k] ?? k}: ${JSON.stringify(v)}`
+  }).join(' · ')
 }
 const movementNames: Record<string, string> = { REGISTRO: 'Registro', ENTREGA: 'Entrega', DEVOLUCION: 'Devolución', TRASLADO_SALIDA: 'Traslado (salida)', TRASLADO_RECEPCION: 'Traslado (recepción)' }
 </script>
@@ -96,10 +113,22 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registro', ENTREGA: '
 
     <div class="card">
       <h3 style="margin-bottom:.6rem">Fotos y documentos</h3>
-      <input v-if="can('asset:write')" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" @change="upload" />
-      <p class="muted">JPG, PNG, WEBP o PDF, hasta 10 MB.</p>
-      <ul>
-        <li v-for="a in attachments" :key="a.id"><button class="link" @click="open(a)">{{ a.fileName }}</button> <span class="muted">{{ size(a.sizeBytes) }} · {{ fmt(a.uploadedAt) }}</span></li>
+      <label v-if="can('asset:write')" class="upload"><Upload :size="16" /> Subir foto o documento
+        <input type="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf" @change="upload" />
+      </label>
+      <p class="muted">JPG, PNG, WEBP o PDF, hasta 10 MB. La foto más reciente es la principal.</p>
+      <ul class="files">
+        <li v-for="a in attachments" :key="a.id">
+          <button class="thumb" :title="a.fileName" @click="open(a)">
+            <img v-if="thumbs[a.id]" :src="thumbs[a.id]" alt="" /><FileText v-else :size="22" />
+          </button>
+          <div class="meta">
+            <button class="link" @click="open(a)">{{ a.fileName }}</button>
+            <span class="muted">{{ size(a.sizeBytes) }} · {{ fmt(a.uploadedAt) }}</span>
+          </div>
+          <span v-if="a.id === asset?.photoAttachmentId" class="tag">Principal</span>
+          <button v-if="can('asset:write')" class="danger" title="Quitar" @click="remove(a)"><Trash2 :size="16" /></button>
+        </li>
         <li v-if="!attachments.length" class="muted">Sin archivos.</li>
       </ul>
     </div>
@@ -111,7 +140,7 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registro', ENTREGA: '
         <tbody>
           <tr v-for="e in timeline" :key="e.source + e.id">
             <td>{{ fmt(e.at) }}</td>
-            <td>{{ e.source === 'MOVEMENT' ? (movementNames[e.type] ?? e.type) : 'Cambio de datos' }}</td>
+            <td>{{ e.source === 'MOVEMENT' ? (movementNames[e.type] ?? e.type) : auditTitle(e) }}</td>
             <td>
               <template v-if="e.source === 'MOVEMENT'">
                 <span v-if="e.employee">{{ e.employee }} · </span><span v-if="e.fromLocation">{{ e.fromLocation }} → </span>{{ e.toLocation }}

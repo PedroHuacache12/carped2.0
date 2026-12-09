@@ -65,8 +65,10 @@ public class SecurityConfig {
 
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 
-    @Bean
-    SecretKey jwtKey(@Value("${app.jwt.secret}") String secret, Environment env) {
+    /** Sin JWT_SECRET (despliegue automático) se genera una clave aleatoria la primera vez y se guarda en la base: no cambia entre reinicios. */
+    @Bean @org.springframework.context.annotation.DependsOn("flywayInitializer")
+    SecretKey jwtKey(@Value("${app.jwt.secret:}") String configured, Environment env, javax.sql.DataSource dataSource) {
+        String secret = configured.isBlank() ? StoredSecret.getOrCreate(dataSource, "jwt") : configured;
         byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) throw new IllegalStateException("app.jwt.secret debe tener al menos 32 caracteres");
         if (env.acceptsProfiles(Profiles.of("prod")) && DEFAULT_SECRET.equals(secret))
@@ -81,9 +83,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.origin}") String origin) {
+    CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.origin:}") String origins) {
         CorsConfiguration c = new CorsConfiguration();
-        c.setAllowedOrigins(List.of(origin));
+        // varios orígenes separados por coma (ej. el dominio y su vista previa); vacío = ninguno
+        c.setAllowedOrigins(java.util.Arrays.stream(origins.split(",")).map(String::trim).filter(o -> !o.isEmpty()).map(o -> o.replaceAll("/+$", "")).toList());
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("*"));
         UrlBasedCorsConfigurationSource s = new UrlBasedCorsConfigurationSource();

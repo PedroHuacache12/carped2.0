@@ -6,6 +6,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
+    { path: '/profile', component: () => import('./views/ProfileView.vue') },
     { path: '/change-password', component: () => import('./views/ChangePasswordView.vue') },
     { path: '/', redirect: '/dashboard' },
     { path: '/dashboard', component: () => import('./views/DashboardView.vue'), meta: { perm: 'report:read' } },
@@ -26,6 +27,7 @@ export const router = createRouter({
       { path: '/work-orders', component: () => import('./views/WorkOrdersView.vue'), meta: { perm: 'workorder:read' } },
     ] : []),
     { path: '/categories', component: () => import('./views/CategoriesView.vue'), meta: { perm: 'asset:read' } },
+    { path: '/roles', component: () => import('./views/RolesView.vue'), meta: { perm: 'role:manage' } },
     { path: '/users', component: () => import('./views/UsersView.vue'), meta: { perm: 'user:manage' } },
     { path: '/:pathMatch(.*)*', redirect: '/assets' },
   ],

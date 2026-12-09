@@ -18,6 +18,7 @@ export const NAV: NavItem[] = [
   { to: '/employees', label: 'Personal', icon: 'users', perm: 'employee:read', group: 'Catálogos' },
   { to: '/categories', label: 'Categorías', icon: 'tag', perm: 'asset:read', group: 'Catálogos' },
   { to: '/users', label: 'Usuarios', icon: 'key', perm: 'user:manage', group: 'Administración' },
+  { to: '/roles', label: 'Roles y permisos', icon: 'shield', perm: 'role:manage', group: 'Administración' },
 ].filter(i => WORK_MODULE || !i.work)
 
 export const titleFor = (path: string) => NAV.filter(i => path === i.to || path.startsWith(i.to + '/')).sort((a, b) => b.to.length - a.to.length)[0]?.label ?? 'Inventario'

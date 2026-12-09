@@ -41,9 +41,9 @@ const year = new Date().getFullYear()
         </template>
       </nav>
       <div class="me">
-        <router-link class="who" to="/change-password" title="Mi perfil · cambiar contraseña">
+        <router-link class="who" to="/profile" title="Mi perfil">
           <span class="avatar">{{ initial }}</span>
-          <span class="lbl who-text"><b>{{ session.me.fullName }}</b><small>{{ session.me.email }}</small></span>
+          <span class="lbl who-text"><b>{{ session.me.fullName }}</b><small>{{ session.me.username }}</small></span>
         </router-link>
         <button class="icon-btn" title="Cerrar sesión" aria-label="Cerrar sesión" @click="salir"><AppIcon name="logout" /></button>
       </div>
