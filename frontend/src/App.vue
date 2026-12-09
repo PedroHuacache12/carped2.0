@@ -1,40 +1,30 @@
 <script setup>
-import { ref } from 'vue'
-import { getToken, setToken } from './api'
+import { ref, onMounted } from 'vue'
+import { api, getToken, setToken } from './api'
 import Login from './components/Login.vue'
-import Herramientas from './components/Herramientas.vue'
-import Catalogo from './components/Catalogo.vue'
-import Movimientos from './components/Movimientos.vue'
 
 const logueado = ref(!!getToken())
-const tab = ref('herramientas')
-const tabs = { herramientas: 'Herramientas', movimientos: 'Movimientos', personas: 'Personas', ubicaciones: 'Ubicaciones' }
-const salir = () => { setToken(null); logueado.value = false }
+const me = ref(null)
 
-const personaCampos = [
-  { k: 'nombre', t: 'Nombre', req: true }, { k: 'dni', t: 'DNI' }, { k: 'telefono', t: 'Teléfono' },
-]
-const ubicacionCampos = [
-  { k: 'nombre', t: 'Nombre', req: true },
-  { k: 'tipo', t: 'Tipo', req: true, opciones: ['TIENDA', 'OBRA', 'ALMACEN'] },
-  { k: 'direccion', t: 'Dirección' },
-]
+async function cargarSesion() { me.value = await api.get('/auth/me') }
+onMounted(() => { if (logueado.value) cargarSesion() })
+const entrar = () => { logueado.value = true; cargarSesion() }
+const salir = () => { setToken(null); logueado.value = false; me.value = null }
 </script>
 
 <template>
-  <Login v-if="!logueado" @ok="logueado = true" />
+  <Login v-if="!logueado" @ok="entrar" />
   <template v-else>
     <header>
       <b>Carped · Inventario</b>
-      <button v-for="(t, k) in tabs" :key="k" class="tab" :class="{ on: tab === k }" @click="tab = k">{{ t }}</button>
       <span style="flex:1"></span>
+      <span v-if="me">{{ me.email }} ({{ me.roles.join(', ') }})</span>
       <button @click="salir">Salir</button>
     </header>
     <main>
-      <Herramientas v-if="tab === 'herramientas'" />
-      <Movimientos v-else-if="tab === 'movimientos'" />
-      <Catalogo v-else-if="tab === 'personas'" ruta="/personas" titulo="Personas" :campos="personaCampos" />
-      <Catalogo v-else ruta="/ubicaciones" titulo="Ubicaciones" :campos="ubicacionCampos" />
+      <h2>Fase 0 completada</h2>
+      <p>Base técnica lista: esquema, permisos y autenticación. Los módulos se construyen desde la Fase 1.</p>
+      <p v-if="me">Permisos de esta sesión: {{ me.permissions.length }}</p>
     </main>
   </template>
 </template>

@@ -4,7 +4,7 @@ export const getToken = () => localStorage.getItem('token')
 export const setToken = (t) => (t ? localStorage.setItem('token', t) : localStorage.removeItem('token'))
 
 async function call(method, path, body) {
-  const res = await fetch(BASE + '/api' + path, {
+  const res = await fetch(BASE + '/api/v1' + path, {
     method,
     headers: {
       'Content-Type': 'application/json',

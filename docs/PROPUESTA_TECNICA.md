@@ -683,3 +683,11 @@ No se ejecutará ninguna de estas acciones sin su autorización expresa, y nada 
 | D-9 | No existe data real: se puede reescribir el esquema V1 sin migrar. |
 | Consecuencias | Roles iniciales: Admin, Almacenero y Auditor. Supervisor y Trabajador quedan para una etapa futura. La Fase 5 se reduce a escaneo QR con la cámara del celular del almacenero. |
 | Pendientes | D-4, D-5, D-6, D-7, D-8, D-10, D-11, D-12, D-13, D-14. |
+
+## 21. Avance
+
+**Fase 0 — completada (2026-12-09).** Landing en `landing/`; paquete `com.carped.inventory` (identificadores en inglés);
+esquema V1 (identidad, personal, ubicaciones, activos, custodia, ledger, documentos, adjuntos, auditoría) y V2 (roles y permisos semilla);
+Testcontainers con PostgreSQL real; 20 pruebas que verifican las garantías de la BD (una custodia abierta por activo, concurrencia con 8 hilos,
+historial inmutable, baja, coherencia de custodia, idempotencia, roles) y la autenticación.
+Quedan para la Fase 1: refresh tokens, TypeScript en el frontend, y los módulos de personal, ubicaciones, categorías, activos y QR.
