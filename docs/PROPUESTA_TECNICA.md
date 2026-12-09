@@ -701,3 +701,12 @@ ubicaciones (árbol editable); personal; categorías; usuarios. `/a/<uuid>` (des
 Verificación: 49 pruebas de integración sobre PostgreSQL real + recorrido completo por HTTP (incluido CORS con el origen del navegador).
 Hallazgo corregido durante las pruebas: la revocación de sesiones descartaba cambios pendientes del usuario (desactivarlo no surtía efecto).
 Pendiente de Fase 1: escáner con la cámara (se hace en la Fase 5); almacenamiento S3/R2 (hoy disco local detrás de la interfaz `FileStorage`); imágenes en la lista.
+
+### Fase 2 — Núcleo de custodia (completada)
+- Operaciones atómicas (todo o nada) con un comprobante por operación: entrega, devolución, transferencia de custodia, traslado de ubicación (directo o en tránsito) y reversión.
+- Concurrencia: bloqueo pesimista ordenado por id + índice único parcial `uq_custody_one_open`; 8 hilos sobre la misma herramienta → exactamente 1 éxito y 7 conflictos 409.
+- Idempotencia: cabecera obligatoria `Idempotency-Key`; un reintento devuelve el comprobante original (`replayed: true`).
+- Reversiones: se registran como movimientos `REVERSION` (el historial nunca se edita) y solo si no hubo movimientos posteriores sobre la herramienta.
+- Comprobante PDF (`GET /operations/{id}/receipt`), listado de comprobantes y de custodias (con filtro de vencidas).
+- Limitación conocida: una devolución en estado DANADO deja la herramienta FUERA_DE_SERVICIO hasta que exista el flujo de evaluación (Fase 4).
+- Pruebas: 63 de integración pasando (14 nuevas de custodia). Frontend: Nueva operación, Comprobantes (detalle, PDF, confirmar, recibir, revertir) y En custodia.

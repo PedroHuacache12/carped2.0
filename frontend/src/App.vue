@@ -11,6 +11,9 @@ const salir = async () => { await logout(); router.push('/login') }
     <b>Carped · Inventario</b>
     <nav>
       <router-link v-if="can('asset:read')" to="/assets">Herramientas</router-link>
+      <router-link v-if="can('custody:deliver')" to="/operations/new">Nueva operación</router-link>
+      <router-link v-if="can('movement:read')" to="/custodies">En custodia</router-link>
+      <router-link v-if="can('movement:read')" to="/operations">Comprobantes</router-link>
       <router-link v-if="can('location:read')" to="/locations">Ubicaciones</router-link>
       <router-link v-if="can('employee:read')" to="/employees">Personal</router-link>
       <router-link v-if="can('asset:read')" to="/categories">Categorías</router-link>

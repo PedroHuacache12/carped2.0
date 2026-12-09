@@ -1,9 +1,11 @@
 package com.carped.inventory.asset.repository;
 
 import com.carped.inventory.asset.model.Asset;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.Collection;
@@ -13,6 +15,11 @@ import java.util.UUID;
 
 public interface AssetRepository extends JpaRepository<Asset, Long> {
     Optional<Asset> findByPublicId(UUID publicId);
+
+    /** Bloqueo pesimista en orden ascendente de id: dos operaciones simultáneas sobre los mismos activos se serializan sin interbloqueo. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Asset a where a.id in :ids order by a.id")
+    List<Asset> lockAllOrdered(@Param("ids") Collection<Long> ids);
 
     /** Estado operativo calculado (no se almacena): ciclo de vida, o ASIGNADO si hay custodia abierta, o DISPONIBLE. */
     String OPERATIONAL = """

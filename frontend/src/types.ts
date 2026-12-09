@@ -35,3 +35,11 @@ export interface TimelineEntry {
 export interface AppUser { id: number; email: string; active: boolean; employeeId: number | null; roles: string[] }
 export interface Role { code: string; name: string; permissions: string[] }
 export interface LabelTemplate { id: number; name: string; columns: number; rows: number }
+
+export interface OpLine { movementId: number; assetId: number; assetCode: string; assetName: string; movementType: string; employee: string | null
+  fromLocation: string | null; toLocation: string | null; conditionAfter: string | null; reversesMovementId: number | null }
+export interface Operation { id: number; number: string; type: string; status: string; createdAt: string; createdBy: string; notes: string | null
+  employee: string | null; lines: OpLine[]; replayed: boolean }
+export interface OperationSummary { id: number; number: string; type: string; status: string; createdAt: string; createdBy: string; employee: string | null; assetCount: number }
+export interface Custody { id: number; assetId: number; assetCode: string; assetName: string; employeeId: number; employeeName: string; kind: string
+  status: string; deliveredAt: string; acceptedAt: string | null; expectedReturnAt: string | null; overdue: boolean; documentNumber: string }
