@@ -121,7 +121,7 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
       <div style="grid-column:1/-1">
         <p v-if="asset"><b>{{ asset.code }}</b> · {{ asset.name }} <button class="link" @click="asset = null">cambiar</button></p>
         <template v-else>
-          <input v-model="q" placeholder="Buscar herramienta por código o nombre…" />
+          <input v-model="q" enterkeyhint="search" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Buscar herramienta por código o nombre…" />
           <div v-for="a in found" :key="a.id"><button class="link" @click="choose(a)">{{ a.code }} · {{ a.name }} ({{ a.operationalStatus }})</button></div>
         </template>
       </div>

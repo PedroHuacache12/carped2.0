@@ -72,7 +72,7 @@ async function cambiarEstado(e: Employee) {
     <button v-if="write" class="primary" @click="nuevo">+ Nuevo trabajador</button>
   </PageHeader>
   <div class="row" style="margin-bottom:.8rem">
-    <input v-model="f.q" placeholder="Buscar por nombre, código o documento…" />
+    <input v-model="f.q" enterkeyhint="search" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Buscar por nombre, código o documento…" />
     <Choice v-model="f.status" :options="STATUS_OPTS" />
   </div>
   <p v-if="error" class="err">{{ error }}</p>
@@ -98,14 +98,14 @@ async function cambiarEstado(e: Employee) {
 
   <Modal v-if="form" :title="form.id ? `Editar ${form.code}` : 'Nuevo trabajador'" @close="form = null">
     <form class="grid2" @submit.prevent="guardar">
-      <label>Nombres *<input v-model="form.firstName" required maxlength="80" autofocus /></label>
+      <label>Nombres *<input v-model="form.firstName" autocapitalize="words" required maxlength="80" autofocus /></label>
       <label>Sexo *<Choice v-model="form.sex" :options="SEX_OPTS" placeholder="Seleccione…" required /></label>
-      <label>Apellido paterno *<input v-model="form.paternalSurname" required maxlength="60" /></label>
-      <label>Apellido materno<input v-model="form.maternalSurname" maxlength="60" /></label>
+      <label>Apellido paterno *<input v-model="form.paternalSurname" autocapitalize="words" required maxlength="60" /></label>
+      <label>Apellido materno<input v-model="form.maternalSurname" autocapitalize="words" maxlength="60" /></label>
       <label v-if="seeDocument || !form.id">Tipo de documento *<Choice v-model="form.documentType" :options="DOC_OPTS" @update:model-value="form.documentNumber = ''" /></label>
       <label v-if="seeDocument || !form.id">N.º de documento *<input :value="form.documentNumber" :required="!form.id" :inputmode="docRules(form.documentType).numeric ? 'numeric' : 'text'" :pattern="docRules(form.documentType).pattern" :maxlength="docRules(form.documentType).max" :title="docRules(form.documentType).hint" @input="digits($event, 'documentNumber')" /></label>
       <label>Celular<input :value="form.phone" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" title="9 dígitos" @input="digits($event, 'phone')" /></label>
-      <label>Correo<input v-model="form.email" type="email" maxlength="150" /></label>
+      <label>Correo<input v-model="form.email" autocapitalize="none" spellcheck="false" type="email" maxlength="150" /></label>
       <label>Dirección<input v-model="form.address" maxlength="200" /></label>
       <label>Cargo<input v-model="form.jobTitle" maxlength="100" /></label>
       <label>Área<input v-model="form.area" maxlength="100" /></label>

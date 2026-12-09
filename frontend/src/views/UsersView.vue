@@ -114,17 +114,17 @@ async function guardar() {
     <form @submit.prevent="guardar" class="user-form">
       <section class="col grid2">
         <h4 class="sec">Datos personales</h4>
-        <label>Nombres *<input v-model="form.firstName" required maxlength="80" autofocus /></label>
+        <label>Nombres *<input v-model="form.firstName" autocapitalize="words" required maxlength="80" autofocus /></label>
         <label>Sexo *<Choice v-model="form.sex" :options="SEX_OPTS" placeholder="Seleccione…" required /></label>
-        <label>Apellido paterno *<input v-model="form.paternalSurname" required maxlength="60" /></label>
-        <label>Apellido materno<input v-model="form.maternalSurname" maxlength="60" /></label>
+        <label>Apellido paterno *<input v-model="form.paternalSurname" autocapitalize="words" required maxlength="60" /></label>
+        <label>Apellido materno<input v-model="form.maternalSurname" autocapitalize="words" maxlength="60" /></label>
         <label>Tipo de documento *<Choice v-model="form.documentType" :options="DOC_OPTS" @update:model-value="form.documentNumber = ''" /></label>
         <label>N.º de documento *<input :value="form.documentNumber" required :inputmode="docRules(form.documentType).numeric ? 'numeric' : 'text'" :pattern="docRules(form.documentType).pattern" :maxlength="docRules(form.documentType).max" :title="docRules(form.documentType).hint" @input="digits($event, 'documentNumber')" /></label>
         <label>Celular<input :value="form.phone" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" title="9 dígitos" @input="digits($event, 'phone')" /></label>
         <label>Dirección<input v-model="form.address" maxlength="200" /></label>
         <h4 class="sec">Acceso</h4>
         <label>Usuario<input v-model="form.username" :placeholder="suggested" pattern="[a-z0-9._-]{3,30}" maxlength="30" autocapitalize="none" title="3 a 30 caracteres: minúsculas, números, punto, guion" /></label>
-        <label>Correo *<input v-model="form.email" type="email" required :disabled="!!form.id" /></label>
+        <label>Correo *<input v-model="form.email" autocapitalize="none" spellcheck="false" type="email" required :disabled="!!form.id" /></label>
         <p class="muted" style="grid-column:1/-1;margin:0">Puede ingresar con su usuario o con su correo. {{ form.id ? '' : 'Si deja el usuario vacío se genera solo; si ya existe, se agrega un número (jperez2).' }}</p>
         <label style="grid-column:1/-1">{{ form.id ? 'Nueva contraseña (dejar vacío para no cambiarla)' : 'Contraseña * (mínimo 10 caracteres)' }}
           <input v-model="form.password" type="password" :required="!form.id" minlength="10" autocomplete="new-password" />

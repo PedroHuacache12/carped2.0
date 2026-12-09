@@ -126,7 +126,7 @@ onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventL
   <div class="topbar">
     <form class="manual" @submit.prevent="addManual">
       <Keyboard :size="18" class="ico" />
-      <input v-model="manual" placeholder="¿Sin cámara? Escriba el código (HER-000123)" autocomplete="off" />
+      <input v-model="manual" placeholder="¿Sin cámara? Escriba el código (HER-000123)" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" />
       <button class="primary">Agregar</button>
     </form>
     <button type="button" class="switch" @click="view = view === 'scan' ? 'list' : 'scan'">

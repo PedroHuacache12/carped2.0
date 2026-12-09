@@ -123,7 +123,7 @@ async function enviar() {
   <div class="card">
     <h3>Herramientas</h3>
     <div class="row" style="margin:.6rem 0">
-      <input v-model="q" placeholder="Buscar por código (HER-000001), nombre o serie…" />
+      <input v-model="q" enterkeyhint="search" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Buscar por código (HER-000001), nombre o serie…" />
     </div>
     <div v-if="found.length" class="card" style="padding:.4rem">
       <div v-for="a in found" :key="a.id" class="row" style="padding:.25rem">

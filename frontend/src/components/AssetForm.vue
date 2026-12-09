@@ -67,7 +67,7 @@ async function save() {
       </label>
       <label>Marca<input v-model="form.brand" /></label>
       <label>Modelo<input v-model="form.model" /></label>
-      <label>N.º de serie<input v-model="form.serialNumber" /></label>
+      <label>N.º de serie<input v-model="form.serialNumber" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" /></label>
       <label>Estado físico
         <Choice v-model="form.physicalCondition" :options="conditionOpts()" />
       </label>

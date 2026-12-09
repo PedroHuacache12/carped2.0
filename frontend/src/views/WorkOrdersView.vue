@@ -72,7 +72,7 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
 <template>
   <PageHeader title="Trabajos" />
   <div class="row" style="margin-bottom:1rem">
-    <input v-model="f.q" placeholder="Buscar por nombre o código" />
+    <input v-model="f.q" enterkeyhint="search" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Buscar por nombre o código" />
     <SearchSelect v-model="f.projectId" :options="projectOpts" empty-label="Todas las obras" placeholder="Todas las obras" />
     <Choice v-model="f.status" :options="fromRecord(labels, 'Todos los estados')" />
     <button v-if="write" class="primary" @click="form = { name: '', projectId: f.projectId ?? undefined }; formError = ''">Nuevo trabajo</button>
@@ -136,7 +136,7 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
     </table></div>
     <p v-else><small>Aún no hay solicitudes. Lo solicitado es una reserva lógica; la entrega real se registra en "Nueva operación".</small></p>
     <div v-if="request && ['PLANNED', 'IN_PROGRESS'].includes(detail.status)" class="card" style="margin-top:.6rem">
-      <div class="row"><input v-model="req.q" placeholder="Pedir una herramienta concreta (código o nombre)…" /></div>
+      <div class="row"><input v-model="req.q" enterkeyhint="search" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Pedir una herramienta concreta (código o nombre)…" /></div>
       <div v-for="a in req.found" :key="a.id" class="row"><button class="link" @click="pedirHerramienta(a)">+ {{ a.code }} · {{ a.name }}</button><StatusBadge :status="a.operationalStatus" /></div>
       <div class="row" style="margin-top:.4rem">
         <CategorySelect v-model="req.categoryId" :categories="categories" mode="tree" :empty-value="null" empty-label="…o N de una categoría" />

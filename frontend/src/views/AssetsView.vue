@@ -77,7 +77,7 @@ const onSaved = (a: Asset) => { showForm.value = false; router.push(`/assets/${a
   </div>
 
   <div class="toolbar">
-    <label class="search"><AppIcon name="search" :size="16" /><input v-model="f.q" placeholder="Buscar por código, nombre, marca o serie…" /></label>
+    <label class="search"><AppIcon name="search" :size="16" /><input v-model="f.q" enterkeyhint="search" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Buscar por código, nombre, marca o serie…" /></label>
     <CategorySelect v-model="f.categoryId" :categories="categories" mode="tree" empty-label="Todas las categorías" />
     <SearchSelect v-model="locFilter" :options="locationOpts(locations)" empty-label="Todas las ubicaciones" placeholder="Todas las ubicaciones" />
     <label class="all"><input type="checkbox" :checked="items.length > 0 && selected.size === items.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" /> Seleccionar todo</label>

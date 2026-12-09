@@ -23,10 +23,10 @@ async function save() {
 <template>
   <Modal title="Registrar trabajador" @close="emit('close')">
     <form class="grid2" @submit.prevent="save">
-      <label>Nombres *<input v-model="f.firstName" required maxlength="80" autofocus /></label>
+      <label>Nombres *<input v-model="f.firstName" autocapitalize="words" required maxlength="80" autofocus /></label>
       <label>Sexo *<Choice v-model="f.sex" :options="SEX_OPTS" placeholder="Seleccione…" required /></label>
-      <label>Apellido paterno *<input v-model="f.paternalSurname" required maxlength="60" /></label>
-      <label>Apellido materno<input v-model="f.maternalSurname" maxlength="60" /></label>
+      <label>Apellido paterno *<input v-model="f.paternalSurname" autocapitalize="words" required maxlength="60" /></label>
+      <label>Apellido materno<input v-model="f.maternalSurname" autocapitalize="words" maxlength="60" /></label>
       <label>Tipo de documento *<Choice v-model="f.documentType" :options="DOC_OPTS" @update:model-value="f.documentNumber = ''" /></label>
       <label>N.º de documento *<input :value="f.documentNumber" required :inputmode="docRules(f.documentType).numeric ? 'numeric' : 'text'" :pattern="docRules(f.documentType).pattern" :maxlength="docRules(f.documentType).max" :title="docRules(f.documentType).hint" @input="f.documentNumber = cleanDoc(f.documentType, ($event.target as HTMLInputElement).value)" /></label>
       <p v-if="err" class="err" style="grid-column:1/-1">{{ err }}</p>

@@ -51,7 +51,7 @@ async function cambiar(p: Project, status: string) {
 <template>
   <PageHeader title="Obras" />
   <div class="row" style="margin-bottom:1rem">
-    <input v-model="f.q" placeholder="Buscar por nombre, código o cliente" />
+    <input v-model="f.q" enterkeyhint="search" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Buscar por nombre, código o cliente" />
     <Choice v-model="f.status" :options="fromRecord(labels, 'Todos los estados')" />
     <button v-if="write" class="primary" @click="form = { name: '' }; formError = ''">Nueva obra</button>
   </div>
