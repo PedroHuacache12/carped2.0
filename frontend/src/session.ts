@@ -14,6 +14,7 @@ export async function loadSession(): Promise<boolean> {
 }
 
 export async function login(login: string, password: string) {
+  api.clearCache()
   saveTokens(await api.post('/auth/login', { login, password }))
   session.me = await api.get<Me>('/auth/me')
 }

@@ -13,8 +13,7 @@ const fmt = (s: string | null) => (s ? new Date(s).toLocaleDateString('es-PE') :
 async function load() {
   error.value = ''
   try {
-    const r = await api.get<Page<Custody>>(`/custodies?size=20&page=${f.page}&overdue=${f.overdue}`)
-    items.value = r.items; total.value = r.total
+    await api.swr<Page<Custody>>(`/custodies?size=20&page=${f.page}&overdue=${f.overdue}`, r => { items.value = r.items; total.value = r.total })
   } catch (e) { error.value = errorMessage(e) }
 }
 onMounted(load)

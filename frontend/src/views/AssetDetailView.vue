@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../api'
 import AssetForm from '../components/AssetForm.vue'
@@ -20,24 +20,23 @@ const photoUrl = ref('')
 const error = ref('')
 const showEdit = ref(false)
 const showLabel = ref(false)
-const urls: string[] = []
 const thumbs = ref<Record<number, string>>({})
 
-async function blob(path: string) { const u = await api.blobUrl(path); urls.push(u); return u }
+const blob = (path: string) => api.blobUrl(path)
 
 async function load() {
   error.value = ''
   try {
-    asset.value = await api.get<Asset>(`/assets/${id.value}`)
-    attachments.value = await api.get<Attachment[]>(`/assets/${id.value}/attachments`)
+    let a0!: Asset
+    await api.swr<Asset>(`/assets/${id.value}`, r => { asset.value = a0 = r })
+    await api.swr<Attachment[]>(`/assets/${id.value}/attachments`, r => { attachments.value = r })
     qrUrl.value = await blob(`/assets/${id.value}/qr.png?size=300`)
-    photoUrl.value = asset.value.photoAttachmentId ? await blob(`/attachments/${asset.value.photoAttachmentId}/content`) : ''
+    photoUrl.value = a0.photoAttachmentId ? await blob(`/attachments/${a0.photoAttachmentId}/content`) : ''
     for (const a of attachments.value) if (a.mimeType.startsWith('image/') && !thumbs.value[a.id]) thumbs.value[a.id] = await blob(`/attachments/${a.id}/content`)
-    timeline.value = can('movement:read') ? await api.get<TimelineEntry[]>(`/assets/${id.value}/timeline`) : []
+    if (can('movement:read')) await api.swr<TimelineEntry[]>(`/assets/${id.value}/timeline`, r => { timeline.value = r })
   } catch (e) { error.value = errorMessage(e) }
 }
 onMounted(load)
-onBeforeUnmount(() => urls.forEach(URL.revokeObjectURL))
 
 async function upload(ev: Event) {
   const input = ev.target as HTMLInputElement

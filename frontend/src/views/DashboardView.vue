@@ -8,7 +8,7 @@ import type { Dashboard } from '../types'
 
 const d = ref<Dashboard | null>(null)
 const error = ref('')
-onMounted(async () => { try { d.value = await api.get<Dashboard>('/dashboard') } catch (e) { error.value = errorMessage(e) } })
+onMounted(async () => { try { await api.swr<Dashboard>('/dashboard', r => { d.value = r }) } catch (e) { error.value = errorMessage(e) } })
 const max = computed(() => Math.max(1, ...(d.value?.movementsLast7Days.map(x => x.count) ?? [1])))
 const maxCat = computed(() => Math.max(1, ...(d.value?.byCategory.map(x => x.count) ?? [1])))
 const states: [string, string][] = [['DISPONIBLE', 'Disponibles'], ['ASIGNADO', 'Asignadas'], ['EN_MANTENIMIENTO', 'Mantenimiento'], ['FUERA_DE_SERVICIO', 'Fuera de uso'], ['PERDIDO', 'Perdidas'], ['BAJA', 'De baja']]

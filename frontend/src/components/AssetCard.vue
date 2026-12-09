@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { api } from '../api'
 import type { Asset } from '../types'
 import AppIcon from './AppIcon.vue'
@@ -12,7 +12,6 @@ const thumb = ref('')
 onMounted(async () => {
   if (props.asset.photoAttachmentId) thumb.value = await api.blobUrl(`/attachments/${props.asset.photoAttachmentId}/content`).catch(() => '')
 })
-onUnmounted(() => thumb.value && URL.revokeObjectURL(thumb.value))
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('es-PE') : '—')
 </script>
 

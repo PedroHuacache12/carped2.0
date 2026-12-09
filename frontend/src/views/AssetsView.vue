@@ -42,13 +42,12 @@ async function load() {
   if (f.locationId) p.set('locationId', f.locationId)
   if (f.status) p.set('status', f.status)
   try {
-    const r = await api.get<Page<Asset>>('/assets?' + p)
-    items.value = r.items; total.value = r.total; totalPages.value = r.totalPages
+    await api.swr<Page<Asset>>('/assets?' + p, r => { items.value = r.items; total.value = r.total; totalPages.value = r.totalPages })
   } catch (e) { error.value = errorMessage(e) }
 }
 
 onMounted(async () => {
-  if (can('report:read')) api.get<Dashboard>('/dashboard').then(d => { counts.value = d.byStatus; totalAll.value = d.totalAssets }).catch(() => undefined)
+  if (can('report:read')) api.swr<Dashboard>('/dashboard', d => { counts.value = d.byStatus; totalAll.value = d.totalAssets }).catch(() => undefined)
   ;[categories.value, locations.value] = await Promise.all([
     api.get<Category[]>('/asset-categories'),
     api.get<LocationNode[]>('/locations/tree').then(t => flatten(t)).catch(() => []),

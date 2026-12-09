@@ -21,9 +21,9 @@ async function load() {
   const p = new URLSearchParams({ page: String(f.page), size: '20' })
   if (f.type) p.set('type', f.type)
   if (f.status) p.set('status', f.status)
-  try { const r = await api.get<Page<OperationSummary>>('/operations?' + p); items.value = r.items; total.value = r.total } catch (e) { error.value = errorMessage(e) }
+  try { await api.swr<Page<OperationSummary>>('/operations?' + p, r => { items.value = r.items; total.value = r.total }) } catch (e) { error.value = errorMessage(e) }
 }
-async function open(id: number) { error.value = ''; reason.value = ''; detail.value = await api.get<Operation>('/operations/' + id) }
+async function open(id: number) { error.value = ''; reason.value = ''; await api.swr<Operation>('/operations/' + id, r => { detail.value = r }) }
 onMounted(async () => { await load(); if (route.query.open) await open(Number(route.query.open)) })
 watch(() => [f.type, f.status], () => { f.page = 0; load() })
 
