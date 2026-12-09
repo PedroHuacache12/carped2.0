@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import Choice from '../components/Choice.vue'
+import SearchSelect from '../components/SearchSelect.vue'
+import { fromRecord } from '../options'
+import { loadEmployees } from '../pickers'
+const fetchEmployees = loadEmployees()
 import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
@@ -47,11 +52,11 @@ async function cambiar(p: Project, status: string) {
   <PageHeader title="Obras" />
   <div class="row" style="margin-bottom:1rem">
     <input v-model="f.q" placeholder="Buscar por nombre, código o cliente" />
-    <select v-model="f.status"><option value="">Todos los estados</option><option v-for="(l, k) in labels" :key="k" :value="k">{{ l }}</option></select>
+    <Choice v-model="f.status" :options="fromRecord(labels, 'Todos los estados')" />
     <button v-if="write" class="primary" @click="form = { name: '' }; formError = ''">Nueva obra</button>
   </div>
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
-  <table>
+  <div class="tscroll"><table>
     <thead><tr><th>Código</th><th>Obra</th><th>Cliente</th><th>Responsable</th><th>Estado</th><th>Trabajos abiertos</th><th></th></tr></thead>
     <tbody>
       <tr v-for="p in items" :key="p.id">
@@ -64,7 +69,7 @@ async function cambiar(p: Project, status: string) {
       </tr>
       <tr v-if="!items.length"><td colspan="7">Sin obras.</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <div class="row" style="margin-top:.6rem">
     <button :disabled="f.page === 0" @click="f.page--; load()">←</button><span>{{ total }} en total · página {{ f.page + 1 }}</span>
     <button :disabled="(f.page + 1) * 20 >= total" @click="f.page++; load()">→</button>
@@ -75,7 +80,7 @@ async function cambiar(p: Project, status: string) {
       <label>Nombre <input v-model="form.name" required /></label>
       <label>Cliente <input v-model="form.client" /></label>
       <label>Dirección <input v-model="form.address" /></label>
-      <label>Responsable <select v-model="form.managerId"><option :value="null">—</option><option v-for="e in employees" :key="e.id" :value="e.id">{{ e.fullName }}</option></select></label>
+      <label>Responsable <SearchSelect v-model="form.managerId" :load="fetchEmployees" :label="form.managerName ?? undefined" empty-label="—" placeholder="—" /></label>
       <label>Inicio <input type="date" v-model="form.startsOn" /></label>
       <label>Fin previsto <input type="date" v-model="form.endsOn" /></label>
       <label style="grid-column:1/-1">Notas <input v-model="form.notes" /></label>

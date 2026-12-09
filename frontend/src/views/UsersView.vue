@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Choice from '../components/Choice.vue'
+import { DOC_OPTS, SEX_OPTS } from '../options'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { computed, onMounted, ref } from 'vue'
@@ -89,7 +91,7 @@ async function guardar() {
   </PageHeader>
   <p class="muted">Solo el personal administrativo tiene usuario. Los técnicos son registros en “Personal”, no cuentas.</p>
   <p v-if="error" class="err">{{ error }}</p>
-  <table class="users-table">
+  <div class="tscroll"><table class="users-table">
     <thead><tr><th>Nombre</th><th>Usuario</th><th>Correo</th><th>Documento</th><th>Celular</th><th>Roles</th><th>Estado</th><th></th></tr></thead>
     <tbody>
       <tr v-for="u in users" :key="u.id">
@@ -106,17 +108,17 @@ async function guardar() {
         <td class="actions"><button @click="editar(u)">Editar</button></td>
       </tr>
     </tbody>
-  </table>
+  </table></div>
 
   <Modal v-if="form" wide :title="form.id ? 'Editar usuario' : 'Nuevo usuario'" @close="form = null">
     <form @submit.prevent="guardar" class="user-form">
       <section class="col grid2">
         <h4 class="sec">Datos personales</h4>
         <label>Nombres *<input v-model="form.firstName" required maxlength="80" autofocus /></label>
-        <label>Sexo *<select v-model="form.sex" required><option value="" disabled>Seleccione…</option><option value="M">Masculino</option><option value="F">Femenino</option></select></label>
+        <label>Sexo *<Choice v-model="form.sex" :options="SEX_OPTS" placeholder="Seleccione…" required /></label>
         <label>Apellido paterno *<input v-model="form.paternalSurname" required maxlength="60" /></label>
         <label>Apellido materno<input v-model="form.maternalSurname" maxlength="60" /></label>
-        <label>Tipo de documento *<select v-model="form.documentType" @change="form.documentNumber = ''"><option v-for="t in DOC_TYPES" :key="t.v" :value="t.v">{{ t.l }}</option></select></label>
+        <label>Tipo de documento *<Choice v-model="form.documentType" :options="DOC_OPTS" @update:model-value="form.documentNumber = ''" /></label>
         <label>N.º de documento *<input :value="form.documentNumber" required :inputmode="docRules(form.documentType).numeric ? 'numeric' : 'text'" :pattern="docRules(form.documentType).pattern" :maxlength="docRules(form.documentType).max" :title="docRules(form.documentType).hint" @input="digits($event, 'documentNumber')" /></label>
         <label>Celular<input :value="form.phone" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" title="9 dígitos" @input="digits($event, 'phone')" /></label>
         <label>Dirección<input v-model="form.address" maxlength="200" /></label>

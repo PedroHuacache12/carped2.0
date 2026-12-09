@@ -24,7 +24,7 @@ watch(() => f.overdue, () => { f.page = 0; load() })
   <PageHeader title="En custodia" subtitle="Herramientas que están en manos de alguien" />
   <label class="row" style="margin-bottom:1rem"><input type="checkbox" v-model="f.overdue" /> Solo con devolución vencida</label>
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
-  <table>
+  <div class="tscroll"><table>
     <thead><tr><th>Herramienta</th><th>Trabajador</th><th>Tipo</th><th>Estado</th><th>Entregada</th><th>Devolver antes de</th><th>Comprobante</th></tr></thead>
     <tbody>
       <tr v-for="c in items" :key="c.id" :style="c.overdue ? 'background:#fff1f1' : ''">
@@ -33,7 +33,7 @@ watch(() => f.overdue, () => { f.page = 0; load() })
       </tr>
       <tr v-if="!items.length"><td colspan="7">Nada en custodia.</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <div class="row" style="margin-top:.6rem">
     <button :disabled="f.page === 0" @click="f.page--; load()">←</button><span>{{ total }} en total · página {{ f.page + 1 }}</span>
     <button :disabled="(f.page + 1) * 20 >= total" @click="f.page++; load()">→</button>

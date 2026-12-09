@@ -5,7 +5,10 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import Modal from '../components/Modal.vue'
 import { can } from '../session'
-import { cleanDoc, DOC_TYPES, docLabel, docRules } from '../documents'
+import Choice from '../components/Choice.vue'
+import { DOC_OPTS, SEX_OPTS } from '../options'
+import { cleanDoc, docLabel, docRules } from '../documents'
+const STATUS_OPTS = [{ value: '', label: 'Todos' }, { value: 'ACTIVE', label: 'Activos' }, { value: 'INACTIVE', label: 'Inactivos' }]
 import type { Employee, Page } from '../types'
 
 const items = ref<Employee[]>([])
@@ -70,11 +73,11 @@ async function cambiarEstado(e: Employee) {
   </PageHeader>
   <div class="row" style="margin-bottom:.8rem">
     <input v-model="f.q" placeholder="Buscar por nombre, código o documento…" />
-    <select v-model="f.status"><option value="">Todos</option><option value="ACTIVE">Activos</option><option value="INACTIVE">Inactivos</option></select>
+    <Choice v-model="f.status" :options="STATUS_OPTS" />
   </div>
   <p v-if="error" class="err">{{ error }}</p>
 
-  <table>
+  <div class="tscroll"><table>
     <thead><tr><th>Código</th><th>Nombre</th><th>Documento</th><th>Cargo / área</th><th>Celular</th><th>Estado</th><th></th></tr></thead>
     <tbody>
       <tr v-for="e in items" :key="e.id">
@@ -86,7 +89,7 @@ async function cambiarEstado(e: Employee) {
       </tr>
       <tr v-if="!items.length"><td colspan="7" class="muted">Sin resultados.</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <div v-if="totalPages > 1" class="pager">
     <button :disabled="f.page === 0" @click="f.page--; load()">‹ Anterior</button>
     <span class="muted">Página {{ f.page + 1 }} de {{ totalPages }}</span>
@@ -96,10 +99,10 @@ async function cambiarEstado(e: Employee) {
   <Modal v-if="form" :title="form.id ? `Editar ${form.code}` : 'Nuevo trabajador'" @close="form = null">
     <form class="grid2" @submit.prevent="guardar">
       <label>Nombres *<input v-model="form.firstName" required maxlength="80" autofocus /></label>
-      <label>Sexo *<select v-model="form.sex" required><option :value="null" disabled>Seleccione…</option><option value="M">Masculino</option><option value="F">Femenino</option></select></label>
+      <label>Sexo *<Choice v-model="form.sex" :options="SEX_OPTS" placeholder="Seleccione…" required /></label>
       <label>Apellido paterno *<input v-model="form.paternalSurname" required maxlength="60" /></label>
       <label>Apellido materno<input v-model="form.maternalSurname" maxlength="60" /></label>
-      <label v-if="seeDocument || !form.id">Tipo de documento *<select v-model="form.documentType" @change="form.documentNumber = ''"><option v-for="t in DOC_TYPES" :key="t.v" :value="t.v">{{ t.l }}</option></select></label>
+      <label v-if="seeDocument || !form.id">Tipo de documento *<Choice v-model="form.documentType" :options="DOC_OPTS" @update:model-value="form.documentNumber = ''" /></label>
       <label v-if="seeDocument || !form.id">N.º de documento *<input :value="form.documentNumber" :required="!form.id" :inputmode="docRules(form.documentType).numeric ? 'numeric' : 'text'" :pattern="docRules(form.documentType).pattern" :maxlength="docRules(form.documentType).max" :title="docRules(form.documentType).hint" @input="digits($event, 'documentNumber')" /></label>
       <label>Celular<input :value="form.phone" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" title="9 dígitos" @input="digits($event, 'phone')" /></label>
       <label>Correo<input v-model="form.email" type="email" maxlength="150" /></label>

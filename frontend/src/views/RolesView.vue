@@ -44,7 +44,7 @@ async function borrar(r: Role) {
   </PageHeader>
   <p class="muted">Un rol es un grupo de permisos. Los de fábrica no se modifican; para uno propio, cree uno nuevo o duplique uno existente. Al cambiar un rol, sus usuarios deberán volver a iniciar sesión.</p>
   <p v-if="error" class="err">{{ error }}</p>
-  <table class="roles-grid">
+  <div class="tscroll"><table class="roles-grid">
     <thead><tr><th>Rol</th><th>Permisos</th><th>Usuarios</th><th></th></tr></thead>
     <tbody>
       <tr v-for="r in roles" :key="r.id">
@@ -58,7 +58,7 @@ async function borrar(r: Role) {
         </td>
       </tr>
     </tbody>
-  </table>
+  </table></div>
 
   <Modal v-if="form" wide :title="form.system ? `Rol: ${form.name}` : form.id ? 'Editar rol' : 'Nuevo rol'" @close="form = null">
     <form @submit.prevent="guardar">

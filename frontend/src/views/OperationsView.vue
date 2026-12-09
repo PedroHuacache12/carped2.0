@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import Choice from '../components/Choice.vue'
+const TYPE_OPTS = [{ value: '', label: 'Todos los tipos' }, { value: 'ENTREGA', label: 'Entregas' }, { value: 'DEVOLUCION', label: 'Devoluciones' }, { value: 'TRANSFERENCIA_CUSTODIA', label: 'Transferencias de custodia' }, { value: 'TRASLADO', label: 'Traslados' }, { value: 'AJUSTE', label: 'Reversiones' }]
+const STATUS_OPTS = [{ value: '', label: 'Todos los estados' }, { value: 'CONFIRMADO', label: 'Confirmado' }, { value: 'PENDIENTE_CONFIRMACION', label: 'Pendiente' }, { value: 'ANULADO', label: 'Anulado' }]
 import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -46,12 +49,11 @@ const revertir = () => {
 <template>
   <PageHeader title="Comprobantes" />
   <div class="row" style="margin-bottom:1rem">
-    <select v-model="f.type"><option value="">Todos los tipos</option><option value="ENTREGA">Entregas</option><option value="DEVOLUCION">Devoluciones</option>
-      <option value="TRANSFERENCIA_CUSTODIA">Transferencias de custodia</option><option value="TRASLADO">Traslados</option><option value="AJUSTE">Reversiones</option></select>
-    <select v-model="f.status"><option value="">Todos los estados</option><option value="CONFIRMADO">Confirmado</option><option value="PENDIENTE_CONFIRMACION">Pendiente</option><option value="ANULADO">Anulado</option></select>
+    <Choice v-model="f.type" :options="TYPE_OPTS" />
+    <Choice v-model="f.status" :options="STATUS_OPTS" />
   </div>
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
-  <table>
+  <div class="tscroll"><table>
     <thead><tr><th>N°</th><th>Tipo</th><th>Estado</th><th>Trabajador</th><th>Herram.</th><th>Fecha</th><th>Por</th></tr></thead>
     <tbody>
       <tr v-for="o in items" :key="o.id" class="clickable" @click="open(o.id)">
@@ -60,7 +62,7 @@ const revertir = () => {
       </tr>
       <tr v-if="!items.length"><td colspan="7">Sin comprobantes.</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <div class="row" style="margin-top:.6rem">
     <button :disabled="f.page === 0" @click="f.page--; load()">←</button><span>{{ total }} en total · página {{ f.page + 1 }}</span>
     <button :disabled="(f.page + 1) * 20 >= total" @click="f.page++; load()">→</button>
@@ -69,11 +71,11 @@ const revertir = () => {
   <Modal v-if="detail" :title="`${detail.number} · ${detail.status}`" wide @close="detail = null">
     <p>{{ detail.type }} · {{ fmt(detail.createdAt) }} · {{ detail.createdBy }}<span v-if="detail.employee"> · {{ detail.employee }}</span></p>
     <p v-if="detail.notes"><small>{{ detail.notes }}</small></p>
-    <table>
+    <div class="tscroll"><table>
       <tr v-for="l in detail.lines" :key="l.movementId">
         <td>{{ l.assetCode }}</td><td>{{ l.assetName }}</td><td>{{ l.movementType }}</td><td>{{ l.fromLocation ?? '—' }} → {{ l.toLocation ?? '—' }}</td><td>{{ l.conditionAfter ?? '' }}</td>
       </tr>
-    </table>
+    </table></div>
     <p v-if="error" style="color:var(--err)">{{ error }}</p>
     <div class="row" style="margin-top:.8rem">
       <button @click="pdf">Ver comprobante PDF</button>

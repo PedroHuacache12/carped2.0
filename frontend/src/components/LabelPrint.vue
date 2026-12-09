@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Choice from './Choice.vue'
+const MARKS = [{ value: 'QR', label: 'QR (herramientas medianas y grandes)' }, { value: 'CODE128', label: 'Código de barras (mangos angostos: alicates, destornilladores)' }, { value: 'DATAMATRIX', label: 'Data Matrix (muy pequeño, más compacto que el QR)' }]
 import { onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import type { LabelTemplate } from '../types'
@@ -33,14 +35,10 @@ async function generate() {
 <template>
   <Modal :title="`Imprimir etiquetas (${assetIds.length} herramienta${assetIds.length === 1 ? '' : 's'})`" @close="emit('close')">
     <label>Tamaño de etiqueta
-      <select v-model="templateId"><option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}</option></select>
+      <Choice v-model="templateId" :options="templates.map(t => ({ value: t.id, label: t.name }))" />
     </label>
     <label>Tipo de código
-      <select v-model="mark">
-        <option value="QR">QR (herramientas medianas y grandes)</option>
-        <option value="CODE128">Código de barras (mangos angostos: alicates, destornilladores)</option>
-        <option value="DATAMATRIX">Data Matrix (muy pequeño, más compacto que el QR)</option>
-      </select>
+      <Choice v-model="mark" :options="MARKS" />
     </label>
     <label>Copias de cada una<input v-model.number="copies" type="number" min="1" max="20" /></label>
     <p class="muted">Se abre el PDF en una pestaña nueva para imprimirlo. En hojas, las etiquetas se llenan en orden.</p>

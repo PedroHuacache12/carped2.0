@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import Choice from '../components/Choice.vue'
+import { conditionOpts } from '../options'
+const WORK_KINDS = [{ value: 'PERMANENTE', label: 'Permanente (asignada a la persona)' }, { value: 'TEMPORAL', label: 'Temporal (préstamo)' }]
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import { onMounted, reactive, ref, watch } from 'vue'
+import SearchSelect, { type Opt } from '../components/SearchSelect.vue'
+import QuickEmployee from '../components/QuickEmployee.vue'
+import QuickLocation from '../components/QuickLocation.vue'
+import { employeeOpt, loadEmployees, locationOpts } from '../pickers'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
 import { flatten, type FlatLocation } from '../locations'
@@ -14,9 +21,24 @@ const router = useRouter()
 const route = useRoute()
 const kinds: Kind[] = ['entrega', 'devolucion', 'transferencia', 'traslado']
 const kind = ref<Kind>(kinds.find(k => k === route.query.kind) ?? 'entrega')
-const employees = ref<Employee[]>([])
+const empFrom = ref<InstanceType<typeof SearchSelect>>()
+const empTo = ref<InstanceType<typeof SearchSelect>>()
+const locSel = ref<InstanceType<typeof SearchSelect>>()
+const creating = ref<{ what: 'emp' | 'loc'; target?: 'from' | 'to'; name: string } | null>(null)
+const fetchEmployees = loadEmployees()
+async function loadLocations() { locations.value = flatten(await api.get<LocationNode[]>('/locations/tree')) }
+async function createdEmployee(e: Employee) {
+  const c = creating.value; creating.value = null
+  ;(c?.target === 'to' ? empTo : empFrom).value?.pick(employeeOpt(e))
+}
+async function createdLocation(id: number) {
+  creating.value = null; await loadLocations()
+  const l = locations.value.find(x => x.id === id)
+  if (l) locSel.value?.pick(locationOpts([l])[0])
+}
 const locations = ref<FlatLocation[]>([])
 const works = ref<WorkOrder[]>([])
+const workOpts = computed<Opt[]>(() => works.value.map(w => ({ id: w.id, label: `${w.code} · ${w.name}`, sub: w.projectName })))
 const picked = ref<Asset[]>([])
 const found = ref<Asset[]>([])
 const q = ref('')
@@ -32,8 +54,7 @@ let key = crypto.randomUUID()
 const tabs: [Kind, string][] = [['entrega', 'Entrega'], ['devolucion', 'Devolución'], ['transferencia', 'Transferir custodia'], ['traslado', 'Trasladar ubicación']]
 
 onMounted(async () => {
-  const [e, t] = await Promise.all([api.get<Page<Employee>>('/employees?status=ACTIVE&size=100'), api.get<LocationNode[]>('/locations/tree')])
-  employees.value = e.items; locations.value = flatten(t)
+  await loadLocations()
   // viene del escáner: ?assets=1,2,3 precarga las herramientas
   const ids = String(route.query.assets ?? '').split(',').filter(Boolean)
   picked.value = (await Promise.all(ids.map(i => api.get<Asset>('/assets/' + i).catch(() => null)))).filter((a): a is Asset => !!a)
@@ -111,39 +132,39 @@ async function enviar() {
         <small>{{ a.custodianName ?? a.locationName }}</small>
       </div>
     </div>
-    <table v-if="picked.length">
+    <div class="tscroll" v-if="picked.length"><table>
       <tr v-for="a in picked" :key="a.id">
         <td>{{ a.code }}</td><td>{{ a.name }}</td>
         <td><StatusBadge :status="a.operationalStatus" /> {{ a.custodianName ?? a.locationName }}</td>
         <td><button class="danger" @click="remove(a.id)">Quitar</button></td>
       </tr>
-    </table>
+    </table></div>
     <p v-else><small>Aún no agregó herramientas. Puede cargar varias en un solo comprobante.</small></p>
   </div>
 
   <div class="card grid2">
     <label v-if="kind === 'entrega'">Trabajador
-      <select v-model="f.employeeId"><option :value="null">— elegir —</option><option v-for="e in employees" :key="e.id" :value="e.id">{{ e.fullName }} ({{ e.code }})</option></select>
+      <SearchSelect ref="empFrom" v-model="f.employeeId" :load="fetchEmployees" placeholder="Buscar trabajador…" :create-text="can('employee:write') ? 'Registrar trabajador' : undefined" @create="creating = { what: 'emp', target: 'from', name: $event }" />
     </label>
     <label v-if="kind === 'transferencia'">Recibe la custodia
-      <select v-model="f.toEmployeeId"><option :value="null">— elegir —</option><option v-for="e in employees" :key="e.id" :value="e.id">{{ e.fullName }} ({{ e.code }})</option></select>
+      <SearchSelect ref="empTo" v-model="f.toEmployeeId" :load="fetchEmployees" placeholder="Buscar trabajador…" :create-text="can('employee:write') ? 'Registrar trabajador' : undefined" @create="creating = { what: 'emp', target: 'to', name: $event }" />
     </label>
     <label v-if="kind !== 'transferencia'">{{ kind === 'devolucion' ? 'Regresan a' : kind === 'traslado' ? 'Destino' : 'Ubicación de uso (opcional)' }}
-      <select v-model="f.locationId"><option :value="null">— {{ kind === 'entrega' ? 'sin cambio' : 'elegir' }} —</option><option v-for="l in locations" :key="l.id" :value="l.id">{{ l.label }}</option></select>
+      <SearchSelect ref="locSel" v-model="f.locationId" :options="locationOpts(locations)" :placeholder="kind === 'entrega' ? '— sin cambio —' : 'Buscar ubicación…'" :empty-label="kind === 'entrega' ? '— sin cambio —' : undefined" :create-text="can('location:manage') ? 'Registrar ubicación' : undefined" @create="creating = { what: 'loc', name: $event }" />
     </label>
     <template v-if="kind === 'entrega'">
       <label>Tipo
-        <select v-model="f.workKind"><option value="PERMANENTE">Permanente (asignada a la persona)</option><option value="TEMPORAL">Temporal (préstamo)</option></select>
+        <Choice v-model="f.workKind" :options="WORK_KINDS" />
       </label>
       <label v-if="WORK_MODULE">Trabajo (opcional)
-        <select v-model="f.workOrderId"><option :value="null">— sin trabajo —</option><option v-for="w in works" :key="w.id" :value="w.id">{{ w.code }} · {{ w.name }} ({{ w.projectName }})</option></select>
+        <SearchSelect v-model="f.workOrderId" :options="workOpts" empty-label="— sin trabajo —" placeholder="— sin trabajo —" />
       </label>
       <label v-if="f.workKind === 'TEMPORAL' && !f.workOrderId">Motivo del préstamo <input v-model="f.noWorkReason" placeholder="Obra, tienda o motivo del préstamo" /></label>
       <label>Devolución prevista <input type="datetime-local" v-model="f.expectedReturnAt" /></label>
       <label class="row"><input type="checkbox" v-model="f.confirmNow" /> Recibido conforme (registrado por el almacenero en nombre del trabajador)</label>
     </template>
     <label v-if="kind === 'devolucion'">Estado físico al recibir (vacío = sin cambio)
-      <select v-model="f.condition"><option value="">— sin cambio —</option><option>EXCELENTE</option><option>BUENO</option><option>REGULAR</option><option>DANADO</option><option>INCOMPLETO</option></select>
+      <Choice v-model="f.condition" :options="conditionOpts(undefined, { value: '', label: '— sin cambio —' })" />
     </label>
     <label v-if="kind === 'transferencia'">Motivo <input v-model="f.reason" placeholder="Ej. cambio de cuadrilla" /></label>
     <label v-if="kind === 'traslado'" class="row"><input type="checkbox" v-model="f.inTransit" /> Dejar en tránsito hasta confirmar la recepción</label>
@@ -153,4 +174,6 @@ async function enviar() {
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
   <ul v-if="failures.length"><li v-for="x in failures" :key="x.assetCode" style="color:var(--err)">{{ x.message }}</li></ul>
   <button class="primary" :disabled="busy || !can('custody:deliver')" @click="enviar">{{ busy ? 'Registrando…' : 'Registrar y generar comprobante' }}</button>
+  <QuickEmployee v-if="creating?.what === 'emp'" :name="creating.name" @close="creating = null" @created="createdEmployee" />
+  <QuickLocation v-if="creating?.what === 'loc'" :name="creating.name" :locations="locations" @close="creating = null" @created="createdLocation" />
 </template>

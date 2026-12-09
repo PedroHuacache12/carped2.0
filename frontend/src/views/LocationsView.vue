@@ -6,6 +6,8 @@ import LocationItem from '../components/LocationItem.vue'
 import EmptyState from '../components/EmptyState.vue'
 import Modal from '../components/Modal.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import SearchSelect, { type Opt } from '../components/SearchSelect.vue'
+import { locationOpts } from '../pickers'
 import { flatten } from '../locations'
 import { can } from '../session'
 import type { LocationNode, LocationType } from '../types'
@@ -39,7 +41,15 @@ async function typeAction(fn: () => Promise<unknown>) {
   typeError.value = ''
   try { await fn(); editing.value = null; typeName.value = ''; await Promise.all([load(), loadTypes()]) } catch (e) { typeError.value = errorMessage(e) }
 }
-const addType = async () => { await typeAction(() => api.post('/location-types', { name: typeName.value })); if (!typeError.value) showNewType.value = false }
+const typeOpts = () => types.value.map<Opt>(t => ({ id: t.id, label: t.name }))
+const newTypeFrom = (name: string) => { typeName.value = name; typeError.value = ''; showNewType.value = true }
+const addType = async () => {
+  let created = null as LocationType | null
+  await typeAction(async () => { created = await api.post<LocationType>('/location-types', { name: typeName.value }) })
+  if (typeError.value) return
+  showNewType.value = false
+  if (created && dialog.value?.kind === 'form') dialog.value.typeId = created.id
+}
 const renameType = () => editing.value && typeAction(() => api.put(`/location-types/${editing.value!.id}`, { name: editing.value!.name }))
 const toggleType = (t: LocationType) => typeAction(() => api.post(`/location-types/${t.id}/${t.active ? 'deactivate' : 'activate'}`))
 
@@ -106,7 +116,7 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
   <template v-if="tab === 'types' && admin">
     <p class="muted" style="margin:0 0 .8rem">Los tipos describen los niveles de su estructura (almacén, altillo, estante, casillero, patio…). Cree los que necesite al elegir el tipo de cada ubicación.</p>
     <p v-if="typeError" class="err">{{ typeError }}</p>
-    <table>
+    <div class="tscroll"><table>
       <thead><tr><th>Tipo</th><th>Ubicaciones en uso</th><th>Estado</th><th></th></tr></thead>
       <tbody>
         <tr v-for="t in allTypes" :key="t.id">
@@ -124,21 +134,13 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
           </td>
         </tr>
       </tbody>
-    </table>
+    </table></div>
   </template>
-
-  <Modal v-if="showNewType" title="Nuevo tipo de ubicación" @close="showNewType = false">
-    <form @submit.prevent="addType" class="grid2" style="grid-template-columns:1fr">
-      <label>Nombre *<input v-model="typeName" required maxlength="80" placeholder="Ej. Altillo, Patio, Casillero" autofocus /></label>
-      <p v-if="typeError" class="err">{{ typeError }}</p>
-      <div class="row"><button class="primary">Agregar</button><button type="button" @click="showNewType = false">Cancelar</button></div>
-    </form>
-  </Modal>
 
   <Modal v-if="dialog?.kind === 'form'" :title="dialog.title" @close="dialog = null">
     <form class="grid2" @submit.prevent="submit">
       <label>Nombre *<input v-model="dialog.name" required maxlength="120" autofocus /></label>
-      <label>Tipo *<select v-model="dialog.typeId"><option v-for="t in types" :key="t.id" :value="t.id">{{ t.name }}</option></select></label>
+      <label>Tipo *<SearchSelect v-model="dialog.typeId" :options="typeOpts()" :create-text="admin ? 'Registrar tipo' : undefined" @create="newTypeFrom" /></label>
       <label>Código (opcional)<input v-model="dialog.code" maxlength="40" /></label>
       <p v-if="formError" class="err" style="grid-column:1/-1">{{ formError }}</p>
       <div class="row" style="grid-column:1/-1"><button class="primary">Guardar</button><button type="button" @click="dialog = null">Cancelar</button></div>
@@ -148,14 +150,18 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
   <Modal v-if="dialog?.kind === 'move'" :title="`Mover “${dialog.node.name}”`" @close="dialog = null">
     <form @submit.prevent="submit" class="grid2" style="grid-template-columns:1fr">
       <label>Nuevo lugar padre
-        <select v-model="dialog.newParentId">
-          <option :value="null">(Ninguno: queda como raíz)</option>
-          <option v-for="l in moveTargets(dialog.node)" :key="l.id" :value="l.id">{{ l.label }}</option>
-        </select>
+        <SearchSelect v-model="dialog.newParentId" :options="locationOpts(moveTargets(dialog.node))" empty-label="(Ninguno: queda como raíz)" placeholder="(Ninguno: queda como raíz)" />
       </label>
       <p class="muted">Se mueve con todo lo que contiene. Las herramientas no cambian de ubicación: siguen en su estante.</p>
       <p v-if="formError" class="err">{{ formError }}</p>
       <div class="row"><button class="primary">Mover</button><button type="button" @click="dialog = null">Cancelar</button></div>
+    </form>
+  </Modal>
+  <Modal v-if="showNewType" title="Nuevo tipo de ubicación" @close="showNewType = false">
+    <form @submit.prevent="addType" class="grid2" style="grid-template-columns:1fr">
+      <label>Nombre *<input v-model="typeName" required maxlength="80" placeholder="Ej. Altillo, Patio, Casillero" autofocus /></label>
+      <p v-if="typeError" class="err">{{ typeError }}</p>
+      <div class="row"><button class="primary">Agregar</button><button type="button" @click="showNewType = false">Cancelar</button></div>
     </form>
   </Modal>
 </template>

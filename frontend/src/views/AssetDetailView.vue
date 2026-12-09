@@ -134,7 +134,7 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registro', ENTREGA: '
 
     <div v-if="can('movement:read')" class="card">
       <h3 style="margin-bottom:.6rem">Línea de tiempo</h3>
-      <table>
+      <div class="tscroll"><table>
         <thead><tr><th>Fecha</th><th>Evento</th><th>Detalle</th><th>Registró</th></tr></thead>
         <tbody>
           <tr v-for="e in timeline" :key="e.source + e.id">
@@ -150,7 +150,7 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registro', ENTREGA: '
             <td>{{ e.by ?? 'sistema' }}</td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <p class="muted">Las entregas, devoluciones y traslados aparecerán aquí desde la Fase 2.</p>
     </div>
 

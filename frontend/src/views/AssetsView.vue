@@ -4,7 +4,9 @@ import PageHeader from '../components/PageHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AssetCard from '../components/AssetCard.vue'
-import { onMounted, reactive, ref, watch } from 'vue'
+import SearchSelect from '../components/SearchSelect.vue'
+import { locationOpts } from '../pickers'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
 import AssetForm from '../components/AssetForm.vue'
@@ -22,6 +24,7 @@ const totalPages = ref(0)
 const error = ref('')
 const categories = ref<Category[]>([])
 const locations = ref<FlatLocation[]>([])
+const locFilter = computed<number | null>({ get: () => (f.locationId ? Number(f.locationId) : null), set: v => { f.locationId = v == null ? '' : String(v) } })
 const selected = ref<Set<number>>(new Set())
 const showForm = ref(false)
 const showLabels = ref(false)
@@ -76,7 +79,7 @@ const onSaved = (a: Asset) => { showForm.value = false; router.push(`/assets/${a
   <div class="toolbar">
     <label class="search"><AppIcon name="search" :size="16" /><input v-model="f.q" placeholder="Buscar por código, nombre, marca o serie…" /></label>
     <CategorySelect v-model="f.categoryId" :categories="categories" mode="tree" empty-label="Todas las categorías" />
-    <select v-model="f.locationId"><option value="">Todas las ubicaciones</option><option v-for="l in locations" :key="l.id" :value="l.id">{{ l.label }}</option></select>
+    <SearchSelect v-model="locFilter" :options="locationOpts(locations)" empty-label="Todas las ubicaciones" placeholder="Todas las ubicaciones" />
     <label class="all"><input type="checkbox" :checked="items.length > 0 && selected.size === items.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" /> Seleccionar todo</label>
   </div>
   <p v-if="error" class="err">{{ error }}</p>

@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import Choice from '../components/Choice.vue'
+import { conditionOpts } from '../options'
+const INC_STATUS = [{ value: '', label: 'Todos' }, { value: 'ABIERTO', label: 'Abiertos' }, { value: 'CERRADO', label: 'Cerrados' }]
+const MAINT_STATUS = [{ value: '', label: 'Todos' }, { value: 'ABIERTA', label: 'Abiertas' }, { value: 'FINALIZADA', label: 'Finalizadas' }, { value: 'CANCELADA', label: 'Canceladas' }]
 import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import { flatten, type FlatLocation } from '../locations'
 import Modal from '../components/Modal.vue'
+import SearchSelect from '../components/SearchSelect.vue'
+import { locationOpts } from '../pickers'
 import { can } from '../session'
 import type { Asset, Incident, LocationNode, Maintenance, Page } from '../types'
 
@@ -78,11 +84,7 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
   <div class="row" style="margin-bottom:1rem">
     <button :class="{ primary: tab === 'incidents' }" @click="tab = 'incidents'">Incidentes</button>
     <button :class="{ primary: tab === 'maintenance' }" @click="tab = 'maintenance'">Mantenimiento</button>
-    <select v-model="status">
-      <option value="">Todos</option>
-      <template v-if="tab === 'incidents'"><option value="ABIERTO">Abiertos</option><option value="CERRADO">Cerrados</option></template>
-      <template v-else><option value="ABIERTA">Abiertas</option><option value="FINALIZADA">Finalizadas</option><option value="CANCELADA">Canceladas</option></template>
-    </select>
+    <Choice v-model="status" :options="tab === 'incidents' ? INC_STATUS : MAINT_STATUS" />
     <span class="grow"></span>
     <button v-if="can('incident:report')" @click="openForm('incident')">Reportar daño / pérdida</button>
     <button v-if="can('inspection:write')" @click="openForm('inspection')">Registrar inspección</button>
@@ -90,7 +92,7 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
   </div>
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
 
-  <table v-if="tab === 'incidents'">
+  <div class="tscroll" v-if="tab === 'incidents'"><table>
     <thead><tr><th>Fecha</th><th>Herramienta</th><th>Tipo</th><th>Descripción</th><th>Último custodio</th><th>Estado</th><th></th></tr></thead>
     <tbody>
       <tr v-for="i in incidents" :key="i.id">
@@ -101,8 +103,8 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
       </tr>
       <tr v-if="!incidents.length"><td colspan="7">Sin incidentes.</td></tr>
     </tbody>
-  </table>
-  <table v-else>
+  </table></div>
+  <div class="tscroll" v-else><table>
     <thead><tr><th>Inicio</th><th>Herramienta</th><th>Tipo</th><th>Descripción</th><th>Proveedor</th><th>Estado</th><th>Costo</th><th></th></tr></thead>
     <tbody>
       <tr v-for="m in orders" :key="m.id">
@@ -112,7 +114,7 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
       </tr>
       <tr v-if="!orders.length"><td colspan="8">Sin órdenes.</td></tr>
     </tbody>
-  </table>
+  </table></div>
 
   <Modal v-if="form" :title="form === 'incident' ? 'Reportar daño o pérdida' : form === 'inspection' ? 'Registrar inspección' : 'Nueva orden de mantenimiento'" @close="form = null">
     <div class="grid2">
@@ -123,10 +125,10 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
           <div v-for="a in found" :key="a.id"><button class="link" @click="choose(a)">{{ a.code }} · {{ a.name }} ({{ a.operationalStatus }})</button></div>
         </template>
       </div>
-      <label v-if="form === 'incident'">Tipo <select v-model="f.type"><option value="DANO">Daño</option><option value="PERDIDA">Pérdida</option></select></label>
-      <label v-if="form === 'inspection'">Resultado <select v-model="f.result"><option value="APTO">Apta</option><option value="REQUIERE_MANTENIMIENTO">Requiere mantenimiento</option><option value="NO_APTO">No apta (la bloquea)</option></select></label>
-      <label v-if="form === 'inspection'">Condición encontrada <select v-model="f.condition"><option v-for="c in conditions" :key="c">{{ c }}</option></select></label>
-      <label v-if="form === 'maintenance'">Tipo <select v-model="f.kind"><option value="PREVENTIVO">Preventivo</option><option value="CORRECTIVO">Correctivo</option></select></label>
+      <label v-if="form === 'incident'">Tipo <Choice v-model="f.type" :options="[{ value: 'DANO', label: 'Daño' }, { value: 'PERDIDA', label: 'Pérdida' }]" /></label>
+      <label v-if="form === 'inspection'">Resultado <Choice v-model="f.result" :options="[{ value: 'APTO', label: 'Apta' }, { value: 'REQUIERE_MANTENIMIENTO', label: 'Requiere mantenimiento' }, { value: 'NO_APTO', label: 'No apta (la bloquea)' }]" /></label>
+      <label v-if="form === 'inspection'">Condición encontrada <Choice v-model="f.condition" :options="conditionOpts()" /></label>
+      <label v-if="form === 'maintenance'">Tipo <Choice v-model="f.kind" :options="[{ value: 'PREVENTIVO', label: 'Preventivo' }, { value: 'CORRECTIVO', label: 'Correctivo' }]" /></label>
       <label v-if="form === 'maintenance'">Proveedor / taller <input v-model="f.vendor" /></label>
       <label style="grid-column:1/-1">{{ form === 'inspection' ? 'Notas' : 'Descripción' }} <input v-model="f.description" :required="form !== 'inspection'" /></label>
     </div>
@@ -137,9 +139,9 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
   <Modal v-if="evalOf" :title="`Evaluar ${evalOf.assetCode} (${evalOf.type})`" @close="evalOf = null">
     <p>{{ evalOf.description }}</p>
     <div class="grid2">
-      <label>Decisión <select v-model="ev.decision"><option value="">— elegir —</option><option v-for="[v, l] in decisions(evalOf)" :key="v" :value="v">{{ l }}</option></select></label>
-      <label>Condición encontrada <select v-model="ev.condition"><option value="">— sin cambio —</option><option v-for="c in conditions" :key="c">{{ c }}</option></select></label>
-      <label v-if="ev.decision === 'HALLAZGO'">Dónde apareció <select v-model="ev.locationId"><option :value="null">— elegir —</option><option v-for="l in locations" :key="l.id" :value="l.id">{{ l.label }}</option></select></label>
+      <label>Decisión <Choice v-model="ev.decision" :options="[{ value: '', label: '— elegir —' }, ...decisions(evalOf).map(([value, label]) => ({ value, label }))]" /></label>
+      <label>Condición encontrada <Choice v-model="ev.condition" :options="conditionOpts(undefined, { value: '', label: '— sin cambio —' })" /></label>
+      <label v-if="ev.decision === 'HALLAZGO'">Dónde apareció <SearchSelect v-model="ev.locationId" :options="locationOpts(locations)" placeholder="Buscar ubicación…" /></label>
       <label style="grid-column:1/-1">Notas <input v-model="ev.notes" /></label>
     </div>
     <p v-if="formError" style="color:var(--err)">{{ formError }}</p>
@@ -149,7 +151,7 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
   <Modal v-if="finishOf" :title="`Finalizar mantenimiento de ${finishOf.assetCode}`" @close="finishOf = null">
     <div class="grid2">
       <label class="row"><input type="checkbox" v-model="fin.operational" /> Quedó operativa (si no, queda fuera de servicio)</label>
-      <label v-if="fin.operational">Condición final <select v-model="fin.condition"><option v-for="c in conditions.filter(x => x !== 'DANADO')" :key="c">{{ c }}</option></select></label>
+      <label v-if="fin.operational">Condición final <Choice v-model="fin.condition" :options="conditionOpts('DANADO')" /></label>
       <label>Costo (S/) <input type="number" min="0" step="0.01" v-model.number="fin.cost" /></label>
       <label>Notas <input v-model="fin.notes" /></label>
     </div>

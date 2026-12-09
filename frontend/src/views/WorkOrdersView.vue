@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import Choice from '../components/Choice.vue'
+import SearchSelect from '../components/SearchSelect.vue'
+import { fromRecord } from '../options'
+import { loadEmployees } from '../pickers'
+const fetchEmployees = loadEmployees()
 import CategorySelect from '../components/CategorySelect.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import Modal from '../components/Modal.vue'
 import { can } from '../session'
@@ -10,6 +15,7 @@ import type { Asset, Category, Employee, Page, Project, WorkOrder } from '../typ
 
 const items = ref<WorkOrder[]>([])
 const projects = ref<Project[]>([])
+const projectOpts = computed(() => projects.value.map(p => ({ id: p.id, label: p.code + ' · ' + p.name })))
 const employees = ref<Employee[]>([])
 const categories = ref<Category[]>([])
 const total = ref(0)
@@ -67,12 +73,12 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
   <PageHeader title="Trabajos" />
   <div class="row" style="margin-bottom:1rem">
     <input v-model="f.q" placeholder="Buscar por nombre o código" />
-    <select v-model="f.projectId"><option :value="null">Todas las obras</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.code }} · {{ p.name }}</option></select>
-    <select v-model="f.status"><option value="">Todos los estados</option><option v-for="(l, k) in labels" :key="k" :value="k">{{ l }}</option></select>
+    <SearchSelect v-model="f.projectId" :options="projectOpts" empty-label="Todas las obras" placeholder="Todas las obras" />
+    <Choice v-model="f.status" :options="fromRecord(labels, 'Todos los estados')" />
     <button v-if="write" class="primary" @click="form = { name: '', projectId: f.projectId ?? undefined }; formError = ''">Nuevo trabajo</button>
   </div>
   <p v-if="error && !detail" style="color:var(--err)">{{ error }}</p>
-  <table>
+  <div class="tscroll"><table>
     <thead><tr><th>Código</th><th>Trabajo</th><th>Obra</th><th>Responsable</th><th>Estado</th><th>Herram. en uso</th></tr></thead>
     <tbody>
       <tr v-for="w in items" :key="w.id" class="clickable" @click="open(w.id)">
@@ -81,7 +87,7 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
       </tr>
       <tr v-if="!items.length"><td colspan="6">Sin trabajos.</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <div class="row" style="margin-top:.6rem">
     <button :disabled="f.page === 0" @click="f.page--; load()">←</button><span>{{ total }} en total · página {{ f.page + 1 }}</span>
     <button :disabled="(f.page + 1) * 20 >= total" @click="f.page++; load()">→</button>
@@ -89,10 +95,10 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
 
   <Modal v-if="form" :title="form.id ? 'Editar trabajo' : 'Nuevo trabajo'" @close="form = null">
     <form @submit.prevent="guardar" class="grid2">
-      <label>Obra <select v-model="form.projectId" required :disabled="!!form.id"><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.code }} · {{ p.name }}</option></select></label>
+      <label>Obra <SearchSelect v-model="form.projectId" :options="projectOpts" :disabled="!!form.id" placeholder="Elegir obra…" /></label>
       <label>Nombre <input v-model="form.name" required /></label>
       <label>Fecha programada <input type="date" v-model="form.scheduledFor" /></label>
-      <label>Responsable <select v-model="form.leadId"><option :value="null">—</option><option v-for="e in employees" :key="e.id" :value="e.id">{{ e.fullName }}</option></select></label>
+      <label>Responsable <SearchSelect v-model="form.leadId" :load="fetchEmployees" :label="form.leadName ?? undefined" empty-label="—" placeholder="—" /></label>
       <label style="grid-column:1/-1">Descripción <input v-model="form.description" /></label>
       <p v-if="formError" style="color:var(--err);grid-column:1/-1">{{ formError }}</p>
       <div class="row" style="grid-column:1/-1"><button class="primary">Guardar</button><button type="button" @click="form = null">Cancelar</button></div>
@@ -117,7 +123,7 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
     <p v-else><small>Sin equipo definido: se puede entregar a cualquier trabajador.</small></p>
 
     <h3 style="margin-top:1rem">Herramientas solicitadas</h3>
-    <table v-if="detail.requests.length">
+    <div class="tscroll" v-if="detail.requests.length"><table>
       <tr v-for="r in detail.requests" :key="r.id">
         <td>{{ r.assetCode ? `${r.assetCode} · ${r.assetName}` : `${r.quantity} × ${r.categoryName} (cualquiera)` }}</td>
         <td><span class="tag">{{ r.status }}</span></td>
@@ -127,7 +133,7 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
           <button v-if="['SOLICITADO', 'APROBADO'].includes(r.status)" class="danger" @click="decidir(r.id, 'cancel')">Cancelar</button>
         </td>
       </tr>
-    </table>
+    </table></div>
     <p v-else><small>Aún no hay solicitudes. Lo solicitado es una reserva lógica; la entrega real se registra en "Nueva operación".</small></p>
     <div v-if="request && ['PLANNED', 'IN_PROGRESS'].includes(detail.status)" class="card" style="margin-top:.6rem">
       <div class="row"><input v-model="req.q" placeholder="Pedir una herramienta concreta (código o nombre)…" /></div>

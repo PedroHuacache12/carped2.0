@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Choice from '../components/Choice.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { api, errorMessage } from '../api'
@@ -35,7 +36,7 @@ const pick = () => { table.value = null; run() }
 <template>
   <PageHeader title="Reportes" />
   <div class="row" style="margin-bottom:1rem">
-    <select v-model="sel" @change="pick"><option v-for="r in reports" :key="r.name" :value="r.name">{{ r.title }}</option></select>
+    <Choice :model-value="sel" :options="reports.map(r => ({ value: r.name, label: r.title }))" @update:model-value="sel = String($event); pick()" />
     <template v-if="current()?.params.includes('from')"><label>Desde <input type="date" v-model="f.from" /></label><label>Hasta <input type="date" v-model="f.to" /></label></template>
     <label v-if="current()?.params.includes('days')">Días sin movimiento <input type="number" min="0" v-model.number="f.days" /></label>
     <button class="primary" @click="run">Ver</button>
@@ -44,12 +45,12 @@ const pick = () => { table.value = null; run() }
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
   <div v-if="table" style="overflow-x:auto">
     <p><small>{{ table.rows.length }} filas</small></p>
-    <table>
+    <div class="tscroll"><table>
       <thead><tr><th v-for="c in table.columns" :key="c">{{ c }}</th></tr></thead>
       <tbody>
         <tr v-for="(row, i) in table.rows" :key="i"><td v-for="(v, j) in row" :key="j">{{ v ?? '—' }}</td></tr>
         <tr v-if="!table.rows.length"><td :colspan="table.columns.length">Sin resultados.</td></tr>
       </tbody>
-    </table>
+    </table></div>
   </div>
 </template>
