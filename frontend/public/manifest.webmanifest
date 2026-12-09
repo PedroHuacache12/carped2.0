@@ -1,6 +1,6 @@
 {
-  "name": "Carped · Inventario de herramientas",
-  "short_name": "Inventario",
+  "name": "HerraControl · Control de herramientas",
+  "short_name": "HerraControl",
   "description": "Control de herramientas: quién las tiene, dónde están y su historial.",
   "start_url": "/scan",
   "scope": "/",

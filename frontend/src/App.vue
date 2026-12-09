@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
+import { APP_NAME, COMPANY } from './brand'
 import { NAV, titleFor } from './nav'
 import { pageHead } from './pageHead'
 import { can, logout, session } from './session'
@@ -32,7 +33,7 @@ const year = new Date().getFullYear()
   <div v-if="session.me" class="shell" :class="{ open, collapsed }">
     <aside class="side">
       <div class="brand">
-        <img class="logo" src="/logo/logo-carped-web.webp" alt="Carped" /><b class="lbl">Carped</b><small class="lbl">Inventario</small>
+        <img class="logo" src="/logo/logo-carped-web.webp" alt="Carped" /><b class="lbl">{{ APP_NAME }}</b>
       </div>
       <nav>
         <template v-for="[g, items] in groups" :key="g">
@@ -60,7 +61,7 @@ const year = new Date().getFullYear()
       </header>
       <p v-if="!online" class="offline">Sin conexión: el sistema necesita internet para registrar operaciones. Vuelva a intentar cuando recupere la señal.</p>
       <main><router-view /></main>
-      <footer class="foot">© {{ year }} Carped SAC · Inventario de herramientas</footer>
+      <footer class="foot">© {{ year }} {{ COMPANY }} · {{ APP_NAME }}</footer>
     </div>
   </div>
   <router-view v-else />

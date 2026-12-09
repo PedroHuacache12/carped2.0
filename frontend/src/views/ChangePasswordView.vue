@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, errorMessage, saveTokens } from '../api'
 import { session } from '../session'
 import type { Me } from '../types'
+import AuthLayout from '../components/AuthLayout.vue'
 
 const router = useRouter()
 const current = ref('')
@@ -25,14 +26,14 @@ async function submit() {
 </script>
 
 <template>
-  <form class="login" @submit.prevent="submit">
-    <h2 style="margin:0">Cambiar contraseña</h2>
-    <p v-if="session.me?.mustChangePassword" class="muted">Su contraseña es temporal. Elija una nueva para continuar.</p>
-    <input v-model="current" type="password" placeholder="Contraseña actual" autocomplete="current-password" required />
-    <input v-model="next" type="password" placeholder="Nueva contraseña (mínimo 10 caracteres)" minlength="10" autocomplete="new-password" required />
-    <input v-model="again" type="password" placeholder="Repita la nueva contraseña" minlength="10" autocomplete="new-password" required />
-    <p v-if="error" class="err">{{ error }}</p>
-    <button class="primary" :disabled="busy">Guardar</button>
-    <router-link v-if="!session.me?.mustChangePassword" to="/profile">Cancelar</router-link>
-  </form>
+  <AuthLayout title="Cambiar contraseña" :subtitle="session.me?.mustChangePassword ? 'Su contraseña es temporal. Elija una nueva para continuar.' : 'Al cambiarla se cierran las demás sesiones.'">
+    <form class="auth-fields" @submit.prevent="submit">
+      <label>Contraseña actual<input v-model="current" type="password" autocomplete="current-password" required /></label>
+      <label>Nueva contraseña <span class="muted">(mínimo 10 caracteres)</span><input v-model="next" type="password" minlength="10" autocomplete="new-password" required /></label>
+      <label>Repita la nueva contraseña<input v-model="again" type="password" minlength="10" autocomplete="new-password" required /></label>
+      <p v-if="error" class="err" role="alert">{{ error }}</p>
+      <button class="primary auth-submit" :disabled="busy">Guardar</button>
+      <router-link v-if="!session.me?.mustChangePassword" to="/profile" class="auth-cancel">Cancelar</router-link>
+    </form>
+  </AuthLayout>
 </template>

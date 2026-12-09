@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Eye, EyeOff, LoaderCircle } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { errorMessage } from '../api'
+import AuthLayout from '../components/AuthLayout.vue'
 import { login, session } from '../session'
 
 const route = useRoute()
 const router = useRouter()
 const user = ref('')
 const password = ref('')
+const show = ref(false)
 const error = ref('')
 const busy = ref(false)
 
@@ -24,12 +27,21 @@ async function submit() {
 </script>
 
 <template>
-  <form class="login" @submit.prevent="submit">
-    <div class="brand" style="padding:0"><img class="logo" src="/logo/logo-carped-web.webp" alt="Carped" /><b>Carped</b><small>Inventario</small></div>
-    <p class="muted" style="margin:0">Ingrese con su cuenta para continuar.</p>
-    <input v-model="user" placeholder="Usuario o correo" autocomplete="username" autocapitalize="none" required autofocus />
-    <input v-model="password" type="password" placeholder="Contraseña" autocomplete="current-password" required />
-    <p v-if="error" class="err">{{ error }}</p>
-    <button class="primary" :disabled="busy">Ingresar</button>
-  </form>
+  <AuthLayout title="Iniciar sesión" subtitle="Ingrese con su usuario o su correo.">
+    <form class="auth-fields" @submit.prevent="submit">
+      <label>Usuario o correo
+        <input v-model="user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus />
+      </label>
+      <label>Contraseña
+        <span class="pw">
+          <input v-model="password" :type="show ? 'text' : 'password'" autocomplete="current-password" required />
+          <button type="button" class="pw-toggle" :aria-label="show ? 'Ocultar contraseña' : 'Mostrar contraseña'" @click="show = !show">
+            <EyeOff v-if="show" :size="18" /><Eye v-else :size="18" />
+          </button>
+        </span>
+      </label>
+      <p v-if="error" class="err" role="alert">{{ error }}</p>
+      <button class="primary auth-submit" :disabled="busy"><LoaderCircle v-if="busy" :size="16" class="spin" /> {{ busy ? 'Ingresando…' : 'Ingresar' }}</button>
+    </form>
+  </AuthLayout>
 </template>
