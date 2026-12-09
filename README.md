@@ -15,6 +15,8 @@ cd backend && ./mvnw spring-boot:run     # API en :8080
 cd frontend && npm install && npm run dev  # UI en :5173
 ```
 
+Variables útiles del backend: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ORIGIN`, `PUBLIC_URL` (base de la URL del QR), `STORAGE_PATH` (carpeta de fotos y PDF).
+
 Usuario inicial: `admin@carped.pe` / `cambiar123` (solo desarrollo; en producción definir
 `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `JWT_SECRET` con el perfil `prod`).
 

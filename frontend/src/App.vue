@@ -1,30 +1,24 @@
-<script setup>
-import { ref, onMounted } from 'vue'
-import { api, getToken, setToken } from './api'
-import Login from './components/Login.vue'
+<script setup lang="ts">
+import { useRouter } from 'vue-router'
+import { can, logout, session } from './session'
 
-const logueado = ref(!!getToken())
-const me = ref(null)
-
-async function cargarSesion() { me.value = await api.get('/auth/me') }
-onMounted(() => { if (logueado.value) cargarSesion() })
-const entrar = () => { logueado.value = true; cargarSesion() }
-const salir = () => { setToken(null); logueado.value = false; me.value = null }
+const router = useRouter()
+const salir = async () => { await logout(); router.push('/login') }
 </script>
 
 <template>
-  <Login v-if="!logueado" @ok="entrar" />
-  <template v-else>
-    <header>
-      <b>Carped · Inventario</b>
-      <span style="flex:1"></span>
-      <span v-if="me">{{ me.email }} ({{ me.roles.join(', ') }})</span>
-      <button @click="salir">Salir</button>
-    </header>
-    <main>
-      <h2>Fase 0 completada</h2>
-      <p>Base técnica lista: esquema, permisos y autenticación. Los módulos se construyen desde la Fase 1.</p>
-      <p v-if="me">Permisos de esta sesión: {{ me.permissions.length }}</p>
-    </main>
-  </template>
+  <header v-if="session.me">
+    <b>Carped · Inventario</b>
+    <nav>
+      <router-link v-if="can('asset:read')" to="/assets">Herramientas</router-link>
+      <router-link v-if="can('location:read')" to="/locations">Ubicaciones</router-link>
+      <router-link v-if="can('employee:read')" to="/employees">Personal</router-link>
+      <router-link v-if="can('asset:read')" to="/categories">Categorías</router-link>
+      <router-link v-if="can('user:manage')" to="/users">Usuarios</router-link>
+    </nav>
+    <span class="grow"></span>
+    <span class="who">{{ session.me.email }}</span>
+    <button @click="salir">Salir</button>
+  </header>
+  <main><router-view /></main>
 </template>

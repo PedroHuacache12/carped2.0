@@ -691,3 +691,13 @@ esquema V1 (identidad, personal, ubicaciones, activos, custodia, ledger, documen
 Testcontainers con PostgreSQL real; 20 pruebas que verifican las garantías de la BD (una custodia abierta por activo, concurrencia con 8 hilos,
 historial inmutable, baja, coherencia de custodia, idempotencia, roles) y la autenticación.
 Quedan para la Fase 1: refresh tokens, TypeScript en el frontend, y los módulos de personal, ubicaciones, categorías, activos y QR.
+
+**Fase 1 — completada (2026-12-09).**
+Backend: refresh tokens rotativos con detección de reutilización; usuarios y roles; personal (código automático, DNI enmascarado salvo permiso `employee:document:read`);
+ubicaciones en árbol (mover subárboles, sin ciclos, sin desactivar con contenido); categorías; activos (código `HER-nnnnnn`, UUID público, estado operativo calculado, evento `REGISTRO` en el ledger);
+auditoría de datos maestros con diff; QR (ZXing, corrección M) y etiquetas PDF vectoriales en 4 plantillas; adjuntos validados por contenido real y no por el tipo declarado.
+Frontend: Vue 3 + TypeScript + Router; login con renovación automática de sesión; herramientas (filtros, selección múltiple, impresión de etiquetas, ficha con QR, fotos y línea de tiempo);
+ubicaciones (árbol editable); personal; categorías; usuarios. `/a/<uuid>` (destino del QR) conserva el destino a través del login.
+Verificación: 49 pruebas de integración sobre PostgreSQL real + recorrido completo por HTTP (incluido CORS con el origen del navegador).
+Hallazgo corregido durante las pruebas: la revocación de sesiones descartaba cambios pendientes del usuario (desactivarlo no surtía efecto).
+Pendiente de Fase 1: escáner con la cámara (se hace en la Fase 5); almacenamiento S3/R2 (hoy disco local detrás de la interfaz `FileStorage`); imágenes en la lista.

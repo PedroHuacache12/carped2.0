@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { errorMessage } from '../api'
+import { login } from '../session'
+
+const route = useRoute()
+const router = useRouter()
+const email = ref('')
+const password = ref('')
+const error = ref('')
+const busy = ref(false)
+
+async function submit() {
+  error.value = ''
+  busy.value = true
+  try {
+    await login(email.value, password.value)
+    const target = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
+    router.replace(target)
+  } catch (e) { error.value = errorMessage(e) } finally { busy.value = false }
+}
+</script>
+
+<template>
+  <form class="login" @submit.prevent="submit">
+    <h2 style="margin:0">Inventario Carped</h2>
+    <input v-model="email" type="email" placeholder="Correo" autocomplete="username" required autofocus />
+    <input v-model="password" type="password" placeholder="Contraseña" autocomplete="current-password" required />
+    <p v-if="error" class="err">{{ error }}</p>
+    <button class="primary" :disabled="busy">Ingresar</button>
+  </form>
+</template>
