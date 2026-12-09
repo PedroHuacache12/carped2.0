@@ -25,7 +25,8 @@ async function submit() {
 
 <template>
   <form class="login" @submit.prevent="submit">
-    <h2 style="margin:0">Inventario Carped</h2>
+    <div class="brand" style="padding:0"><img class="logo" src="/logo/logo-carped-web.webp" alt="Carped" /><b>Carped</b><small>Inventario</small></div>
+    <p class="muted" style="margin:0">Ingrese con su cuenta para continuar.</p>
     <input v-model="email" type="email" placeholder="Correo" autocomplete="username" required autofocus />
     <input v-model="password" type="password" placeholder="Contraseña" autocomplete="current-password" required />
     <p v-if="error" class="err">{{ error }}</p>

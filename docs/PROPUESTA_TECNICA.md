@@ -754,3 +754,6 @@ El cliente no gestionará obras ni trabajos por ahora. El backend y sus pruebas 
 
 ### Tipos de ubicación configurables desde la interfaz
 En *Ubicaciones* (permiso `settings:manage`) cada empresa crea, renombra, desactiva y reactiva sus propios tipos (altillo, patio, casillero…). El código interno se genera del nombre (`Estante metálico` → `ESTANTE_METALICO`) y no cambia al renombrar. Un tipo en uso por ubicaciones activas no se puede desactivar. Endpoints: `GET /location-types/all`, `POST /location-types`, `PUT /location-types/{id}`, `POST /location-types/{id}/deactivate|activate`.
+
+### Datos personales del usuario del sistema
+Además del correo, cada usuario guarda nombres, apellido paterno, apellido materno, sexo (M/F), DNI (8 dígitos, único), celular (9 dígitos) y dirección (migración `V7`). La pantalla pide como obligatorios nombres, apellido paterno, sexo y DNI; la API los valida si vienen, para no romper al administrador semilla, que no los tiene. El DNI y el celular no se copian al registro de auditoría. El nombre completo aparece en la barra superior y en la lista de usuarios.

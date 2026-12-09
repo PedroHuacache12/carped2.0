@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import { flatten, type FlatLocation } from '../locations'
@@ -73,7 +74,7 @@ async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.i
 </script>
 
 <template>
-  <h2>Calidad</h2>
+  <PageHeader title="Calidad" />
   <div class="row" style="margin-bottom:1rem">
     <button :class="{ primary: tab === 'incidents' }" @click="tab = 'incidents'">Incidentes</button>
     <button :class="{ primary: tab === 'maintenance' }" @click="tab = 'maintenance'">Mantenimiento</button>

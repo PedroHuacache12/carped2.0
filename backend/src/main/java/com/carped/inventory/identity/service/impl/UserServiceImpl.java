@@ -42,6 +42,7 @@ public class UserServiceImpl implements UserService {
         u.setMustChangePassword(true);   // la contraseña que asigna el administrador es temporal
         u.setEmployeeId(req.employeeId());
         u.setRoles(resolve(req.roles()));
+        applyProfile(u, req.firstName(), req.paternalSurname(), req.maternalSurname(), req.sex(), req.documentType(), req.documentNumber(), req.phone(), req.address());
         users.save(u);
         audit.created("user", u.getId(), snapshot(u));
         return dto(u);
@@ -55,6 +56,7 @@ public class UserServiceImpl implements UserService {
         u.setActive(req.active());
         u.setEmployeeId(req.employeeId());
         u.setRoles(resolve(req.roles()));
+        applyProfile(u, req.firstName(), req.paternalSurname(), req.maternalSurname(), req.sex(), req.documentType(), req.documentNumber(), req.phone(), req.address());
         Map<String, Object> after = snapshot(u);
         if (req.password() != null && !req.password().isBlank()) {
             u.setPasswordHash(encoder.encode(req.password()));
@@ -66,6 +68,17 @@ public class UserServiceImpl implements UserService {
         return dto(u);
     }
 
+    private static String blank(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
+    private void applyProfile(AppUser u, String first, String pat, String mat, String sex, String docType, String dni, String phone, String address) {
+        dni = com.carped.inventory.common.validation.DocumentType.normalize(dni);
+        String type = dni == null ? null : com.carped.inventory.common.validation.DocumentType.of(docType).name();
+        if (dni != null && users.existsByDocumentTypeAndDocumentNumberAndIdNot(type, dni, u.getId() == null ? -1L : u.getId()))
+            throw new BusinessException("DOCUMENT_TAKEN", "Ya existe un usuario con ese documento");
+        u.setFirstName(blank(first)); u.setPaternalSurname(blank(pat)); u.setMaternalSurname(blank(mat));
+        u.setSex(blank(sex)); u.setDocumentType(type); u.setDocumentNumber(dni); u.setPhone(blank(phone)); u.setAddress(blank(address));
+    }
+
     private Set<Role> resolve(Set<String> codes) {
         Set<Role> out = new HashSet<>();
         for (String c : codes) out.add(roles.findByCode(c).orElseThrow(() -> new BusinessException("UNKNOWN_ROLE", "Rol inexistente: " + c)));
@@ -73,11 +86,12 @@ public class UserServiceImpl implements UserService {
     }
     private Map<String, Object> snapshot(AppUser u) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("email", u.getEmail()); m.put("active", u.isActive()); m.put("employeeId", u.getEmployeeId());
+        m.put("email", u.getEmail()); m.put("fullName", u.fullName()); m.put("active", u.isActive()); m.put("employeeId", u.getEmployeeId());
         m.put("roles", u.getRoles().stream().map(Role::getCode).sorted().toList());
         return m;
     }
     private UserResponse dto(AppUser u) {
-        return new UserResponse(u.getId(), u.getEmail(), u.isActive(), u.getEmployeeId(), u.getRoles().stream().map(Role::getCode).sorted().toList());
+        return new UserResponse(u.getId(), u.getEmail(), u.isActive(), u.getEmployeeId(), u.getRoles().stream().map(Role::getCode).sorted().toList(),
+                u.fullName(), u.getFirstName(), u.getPaternalSurname(), u.getMaternalSurname(), u.getSex(), u.getDocumentType(), u.getDocumentNumber(), u.getPhone(), u.getAddress());
     }
 }

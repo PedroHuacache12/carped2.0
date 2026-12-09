@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CategorySelect from './CategorySelect.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import { flatten, type FlatLocation } from '../locations'
@@ -47,10 +48,7 @@ async function save() {
     <form class="grid2" @submit.prevent="save">
       <label>Nombre *<input v-model="form.name" required maxlength="150" /></label>
       <label>Categoría *
-        <select v-model="form.categoryId" required>
-          <option :value="0" disabled>Elegir…</option>
-          <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-        </select>
+        <CategorySelect v-model="form.categoryId" :categories="categories" mode="leaf" :empty-value="0" disabled-empty :keep="asset?.categoryId" required />
       </label>
       <label>Marca<input v-model="form.brand" /></label>
       <label>Modelo<input v-model="form.model" /></label>

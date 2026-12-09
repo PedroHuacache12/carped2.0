@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
+import StatusBadge from '../components/StatusBadge.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../api'
@@ -67,11 +69,11 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registro', ENTREGA: '
   <p v-if="error" class="err">{{ error }}</p>
 
   <template v-if="asset">
-    <div class="row" style="margin-bottom:.8rem">
-      <h2 style="margin:0;flex:1 1 auto">{{ asset.code }} · {{ asset.name }} <span class="tag" :class="asset.operationalStatus">{{ asset.operationalStatus }}</span></h2>
+    <PageHeader :title="`${asset.code} · ${asset.name}`">
+      <StatusBadge :status="asset.operationalStatus" />
       <button @click="showLabel = true">Imprimir etiqueta</button>
       <button v-if="can('asset:write') && asset.lifecycleStatus !== 'BAJA'" @click="showEdit = true">Editar</button>
-    </div>
+    </PageHeader>
 
     <div class="card row" style="align-items:flex-start;gap:1.2rem">
       <dl style="flex:1 1 380px">

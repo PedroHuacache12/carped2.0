@@ -65,6 +65,23 @@ class AuthAndUsersTest extends ApiTest {
         loginRaw(email, PASSWORD).andExpect(status().isUnauthorized());
     }
 
+    @Test void userProfileIsStoredValidatedAndDniIsUnique() throws Exception {
+        String admin = adminToken();
+        String dni = String.valueOf(10_000_000 + (int) (Math.random() * 89_000_000));
+        String body = "{\"email\":\"%s\",\"password\":\"%s\",\"roles\":[\"ALMACENERO\"],\"firstName\":\"Ana\",\"paternalSurname\":\"Quispe\",\"maternalSurname\":\"Rojas\","
+                + "\"sex\":\"F\",\"documentNumber\":\"%s\",\"phone\":\"987654321\",\"address\":\"Av. Lima 123\"}";
+        long id = id(post(admin, "/api/v1/users", body.formatted("ana-" + uid() + "@carped.pe", PASSWORD, dni)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fullName").value("Ana Quispe Rojas")).andExpect(jsonPath("$.documentNumber").value(dni)));
+        // el mismo DNI no puede tener dos usuarios
+        post(admin, "/api/v1/users", body.formatted("otra-" + uid() + "@carped.pe", PASSWORD, dni)).andExpect(status().isUnprocessableEntity());
+        // formatos inválidos
+        post(admin, "/api/v1/users", body.formatted("x-" + uid() + "@carped.pe", PASSWORD, "123")).andExpect(status().isBadRequest());
+        post(admin, "/api/v1/users", body.replace("987654321", "12ab").formatted("y-" + uid() + "@carped.pe", PASSWORD, "12345678")).andExpect(status().isBadRequest());
+        // editar reemplaza los datos personales
+        put(admin, "/api/v1/users/" + id, "{\"active\":true,\"roles\":[\"ALMACENERO\"],\"firstName\":\"Ana María\",\"paternalSurname\":\"Quispe\",\"sex\":\"F\",\"documentNumber\":\"" + dni + "\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fullName").value("Ana María Quispe")).andExpect(jsonPath("$.phone").doesNotExist());
+    }
+
     @Test void duplicateEmailAndUnknownRoleAreRejected() throws Exception {
         String admin = adminToken();
         post(admin, "/api/v1/users", "{\"email\":\"admin@carped.pe\",\"password\":\"%s\",\"roles\":[\"ADMIN\"]}".formatted(PASSWORD))
@@ -79,5 +96,16 @@ class AuthAndUsersTest extends ApiTest {
         long me = jdbc.queryForObject("SELECT id FROM app_user WHERE email='admin@carped.pe'", Long.class);
         put(admin, "/api/v1/users/" + me, "{\"active\":false,\"roles\":[\"ADMIN\"]}")
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CANNOT_DEACTIVATE_SELF"));
+    }
+
+    @Test void userCanHaveAForeignDocument() throws Exception {
+        String admin = adminToken();
+        String pas = "P" + uid().toUpperCase();
+        post(admin, "/api/v1/users", "{\"email\":\"ext-%s@carped.pe\",\"password\":\"%s\",\"roles\":[\"AUDITOR\"],\"firstName\":\"Mei\",\"paternalSurname\":\"Lin\",\"documentType\":\"PASAPORTE\",\"documentNumber\":\"%s\"}"
+                .formatted(uid(), PASSWORD, pas)).andExpect(status().isCreated()).andExpect(jsonPath("$.documentType").value("PASAPORTE"));
+        post(admin, "/api/v1/users", "{\"email\":\"ext2-%s@carped.pe\",\"password\":\"%s\",\"roles\":[\"AUDITOR\"],\"documentType\":\"PASAPORTE\",\"documentNumber\":\"%s\"}"
+                .formatted(uid(), PASSWORD, pas)).andExpect(status().isUnprocessableEntity());
+        post(admin, "/api/v1/users", "{\"email\":\"ext3-%s@carped.pe\",\"password\":\"%s\",\"roles\":[\"AUDITOR\"],\"documentType\":\"DNI\",\"documentNumber\":\"%s\"}"
+                .formatted(uid(), PASSWORD, pas)).andExpect(status().isBadRequest());
     }
 }

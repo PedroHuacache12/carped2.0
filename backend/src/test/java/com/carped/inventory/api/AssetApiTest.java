@@ -146,6 +146,7 @@ class AssetApiTest extends ApiTest {
 
         get(t, "/api/v1/assets/" + id + "/attachments").andExpect(jsonPath("$.length()").value(1));
         get(t, "/api/v1/assets/" + id).andExpect(jsonPath("$.photoAttachmentId").value(att));
+        get(t, "/api/v1/assets?size=100&q=Con foto").andExpect(jsonPath("$.items[?(@.id==" + id + ")].photoAttachmentId").value(org.hamcrest.Matchers.hasItem((int) att)));   // el listado también trae la foto
         byte[] back = get(t, "/api/v1/attachments/" + att + "/content").andExpect(status().isOk()).andExpect(content().contentType("image/png")).andReturn().getResponse().getContentAsByteArray();
         assertArrayEquals(PNG, back);
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE entity_type='asset' AND entity_id=? AND diff::text LIKE '%attachmentAdded%'", Integer.class, id));
@@ -170,5 +171,16 @@ class AssetApiTest extends ApiTest {
         mvc.perform(multipart("/api/v1/assets/" + id + "/attachments").file(file).header("Authorization", "Bearer " + auditor)).andExpect(status().isForbidden());
         mvc.perform(multipart("/api/v1/assets/" + id + "/attachments").file(file).header("Authorization", "Bearer " + admin)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.fileName").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/"))));
+    }
+
+    @Test void filteringByACategoryIncludesAllItsDescendants() throws Exception {
+        String t = adminToken();
+        long abuelo = newCategory(t);
+        long padre = id(post(t, "/api/v1/asset-categories", "{\"name\":\"Hijo-" + uid() + "\",\"parentId\":" + abuelo + "}"));
+        long nieto = id(post(t, "/api/v1/asset-categories", "{\"name\":\"Nieto-" + uid() + "\",\"parentId\":" + padre + "}"));
+        long asset = newAsset(t, nieto, null, "Herramienta nieta");
+        get(t, "/api/v1/assets?size=100&categoryId=" + abuelo).andExpect(jsonPath("$.items[?(@.id==" + asset + ")]").isNotEmpty());   // dos niveles abajo
+        get(t, "/api/v1/assets?size=100&categoryId=" + padre).andExpect(jsonPath("$.items[?(@.id==" + asset + ")]").isNotEmpty());
+        get(t, "/api/v1/assets?size=100&categoryId=" + newCategory(t)).andExpect(jsonPath("$.items[?(@.id==" + asset + ")]").isEmpty());
     }
 }

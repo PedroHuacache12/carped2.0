@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
+import StatusBadge from '../components/StatusBadge.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import Modal from '../components/Modal.vue'
 import { can } from '../session'
+import { cleanDoc, DOC_TYPES, docLabel, docRules } from '../documents'
 import type { Employee, Page } from '../types'
 
 const items = ref<Employee[]>([])
@@ -11,7 +14,7 @@ const totalPages = ref(0)
 const error = ref('')
 const formError = ref('')
 const f = reactive({ q: '', status: '', page: 0 })
-const form = ref<(Partial<Employee> & { fullName: string }) | null>(null)
+const form = ref<(Partial<Employee> & { firstName: string }) | null>(null)
 const write = can('employee:write')
 const seeDocument = can('employee:document:read')
 
@@ -30,16 +33,23 @@ watch(() => f.status, () => { f.page = 0; load() })
 let timer: ReturnType<typeof setTimeout>
 watch(() => f.q, () => { clearTimeout(timer); timer = setTimeout(() => { f.page = 0; load() }, 250) })
 
-const nuevo = () => { formError.value = ''; form.value = { fullName: '' } }
+const nuevo = () => { formError.value = ''; form.value = { firstName: '', sex: null, documentType: 'DNI' } }
 // El documento enmascarado no se reenvía: solo se manda si la persona con permiso lo escribe de nuevo.
-const editar = (e: Employee) => { formError.value = ''; form.value = { ...e, documentNumber: seeDocument ? e.documentNumber : null } }
+const editar = (e: Employee) => { formError.value = ''; 
+  // registros antiguos solo tienen nombre completo: se precarga en "Nombres" para que se separe al guardar
+  form.value = { ...e, firstName: e.firstName ?? e.fullName, documentType: e.documentType ?? 'DNI', documentNumber: seeDocument ? e.documentNumber : null }
+}
+const digits = (ev: Event, k: 'documentNumber' | 'phone') => {
+  const raw = (ev.target as HTMLInputElement).value
+  form.value![k] = k === 'phone' ? raw.replace(/\D/g, '') : cleanDoc(form.value!.documentType, raw)
+}
 const orNull = (s?: string | null) => (s == null || s.trim() === '' ? null : s.trim())
 
 async function guardar() {
   const v = form.value
   if (!v) return
   formError.value = ''
-  const body = { fullName: v.fullName, documentNumber: seeDocument || !v.id ? orNull(v.documentNumber) : null, jobTitle: orNull(v.jobTitle), area: orNull(v.area), phone: orNull(v.phone), hiredOn: orNull(v.hiredOn), notes: orNull(v.notes) }
+  const body = { firstName: v.firstName, paternalSurname: orNull(v.paternalSurname), maternalSurname: orNull(v.maternalSurname), sex: v.sex || null, email: orNull(v.email), address: orNull(v.address), documentType: v.documentType || 'DNI', documentNumber: seeDocument || !v.id ? orNull(v.documentNumber) : null, jobTitle: orNull(v.jobTitle), area: orNull(v.area), phone: orNull(v.phone), hiredOn: orNull(v.hiredOn), notes: orNull(v.notes) }
   try {
     await (v.id ? api.put(`/employees/${v.id}`, body) : api.post('/employees', body))
     form.value = null
@@ -55,10 +65,9 @@ async function cambiarEstado(e: Employee) {
 </script>
 
 <template>
-  <div class="row" style="margin-bottom:.8rem">
-    <h2 style="margin:0;flex:1 1 auto">Personal <span class="muted">({{ total }})</span></h2>
+  <PageHeader title="Personal" :subtitle="`${total} registrados`">
     <button v-if="write" class="primary" @click="nuevo">+ Nuevo trabajador</button>
-  </div>
+  </PageHeader>
   <div class="row" style="margin-bottom:.8rem">
     <input v-model="f.q" placeholder="Buscar por nombre, código o documento…" />
     <select v-model="f.status"><option value="">Todos</option><option value="ACTIVE">Activos</option><option value="INACTIVE">Inactivos</option></select>
@@ -66,12 +75,12 @@ async function cambiarEstado(e: Employee) {
   <p v-if="error" class="err">{{ error }}</p>
 
   <table>
-    <thead><tr><th>Código</th><th>Nombre</th><th>Documento</th><th>Cargo / área</th><th>Teléfono</th><th>Estado</th><th></th></tr></thead>
+    <thead><tr><th>Código</th><th>Nombre</th><th>Documento</th><th>Cargo / área</th><th>Celular</th><th>Estado</th><th></th></tr></thead>
     <tbody>
       <tr v-for="e in items" :key="e.id">
-        <td>{{ e.code }}</td><td>{{ e.fullName }}</td><td>{{ e.documentNumber ?? '—' }}</td>
+        <td>{{ e.code }}</td><td>{{ e.fullName }}</td><td><template v-if="e.documentNumber"><span class="muted">{{ docLabel(e.documentType) }}</span> {{ e.documentNumber }}</template><template v-else>—</template></td>
         <td>{{ [e.jobTitle, e.area].filter(Boolean).join(' · ') || '—' }}</td><td>{{ e.phone ?? '—' }}</td>
-        <td><span class="tag" :class="e.status">{{ e.status === 'ACTIVE' ? 'Activo' : 'Inactivo' }}</span></td>
+        <td><StatusBadge :status="e.status" /></td>
         <td class="actions" v-if="write"><button @click="editar(e)">Editar</button><button @click="cambiarEstado(e)">{{ e.status === 'ACTIVE' ? 'Dar de baja' : 'Reactivar' }}</button></td>
         <td v-else></td>
       </tr>
@@ -86,9 +95,15 @@ async function cambiarEstado(e: Employee) {
 
   <Modal v-if="form" :title="form.id ? `Editar ${form.code}` : 'Nuevo trabajador'" @close="form = null">
     <form class="grid2" @submit.prevent="guardar">
-      <label style="grid-column:1/-1">Nombre completo *<input v-model="form.fullName" required maxlength="150" /></label>
-      <label v-if="seeDocument || !form.id">Documento de identidad<input v-model="form.documentNumber" maxlength="20" /></label>
-      <label>Teléfono<input v-model="form.phone" maxlength="30" /></label>
+      <label>Nombres *<input v-model="form.firstName" required maxlength="80" autofocus /></label>
+      <label>Sexo *<select v-model="form.sex" required><option :value="null" disabled>Seleccione…</option><option value="M">Masculino</option><option value="F">Femenino</option></select></label>
+      <label>Apellido paterno *<input v-model="form.paternalSurname" required maxlength="60" /></label>
+      <label>Apellido materno<input v-model="form.maternalSurname" maxlength="60" /></label>
+      <label v-if="seeDocument || !form.id">Tipo de documento *<select v-model="form.documentType" @change="form.documentNumber = ''"><option v-for="t in DOC_TYPES" :key="t.v" :value="t.v">{{ t.l }}</option></select></label>
+      <label v-if="seeDocument || !form.id">N.º de documento *<input :value="form.documentNumber" :required="!form.id" :inputmode="docRules(form.documentType).numeric ? 'numeric' : 'text'" :pattern="docRules(form.documentType).pattern" :maxlength="docRules(form.documentType).max" :title="docRules(form.documentType).hint" @input="digits($event, 'documentNumber')" /></label>
+      <label>Celular<input :value="form.phone" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" title="9 dígitos" @input="digits($event, 'phone')" /></label>
+      <label>Correo<input v-model="form.email" type="email" maxlength="150" /></label>
+      <label>Dirección<input v-model="form.address" maxlength="200" /></label>
       <label>Cargo<input v-model="form.jobTitle" maxlength="100" /></label>
       <label>Área<input v-model="form.area" maxlength="100" /></label>
       <label>Fecha de ingreso<input v-model="form.hiredOn" type="date" /></label>

@@ -85,7 +85,7 @@ public abstract class ApiTest {
         return id(post(token, "/api/v1/assets", body));
     }
     protected long newEmployee(String token, String name) throws Exception {
-        return id(post(token, "/api/v1/employees", "{\"fullName\":\"%s\",\"documentNumber\":\"%s\"}".formatted(name, "4" + (long) (Math.random() * 1e7))));
+        return id(post(token, "/api/v1/employees", "{\"fullName\":\"%s\",\"documentNumber\":\"%s\"}".formatted(name, String.format("4%07d", (long) (Math.random() * 1e7)))));
     }
     /** Abre una custodia directamente en BD (el servicio de entregas llega en la Fase 2). */
     protected void openCustody(long assetId, long employeeId) {

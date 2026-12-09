@@ -39,16 +39,16 @@ public class AssetServiceImpl implements AssetService {
         String text = q == null || q.isBlank() ? null : q.trim();
         String st = status == null || status.isBlank() ? null : status.trim().toUpperCase();
         Page<Asset> p = assets.search(text, categoryId, locationPath, st, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
-        List<AssetResponse> items = dtos(p.getContent(), false);
+        List<AssetResponse> items = dtos(p.getContent());
         return new PageResponse<>(items, p.getNumber(), p.getSize(), p.getTotalElements(), p.getTotalPages());
     }
 
     @Transactional(readOnly = true)
-    public AssetResponse get(Long id) { return dtos(List.of(find(id)), true).get(0); }
+    public AssetResponse get(Long id) { return dtos(List.of(find(id))).get(0); }
 
     @Transactional(readOnly = true)
     public AssetResponse getByPublicId(UUID publicId) {
-        return dtos(List.of(assets.findByPublicId(publicId).orElseThrow(() -> new NotFoundException("Herramienta no encontrada"))), true).get(0);
+        return dtos(List.of(assets.findByPublicId(publicId).orElseThrow(() -> new NotFoundException("Herramienta no encontrada")))).get(0);
     }
 
     public AssetResponse create(AssetRequest req) {
@@ -67,7 +67,7 @@ public class AssetServiceImpl implements AssetService {
         movements.save(m);
 
         audit.created("asset", a.getId(), snapshot(a));
-        return dtos(List.of(a), true).get(0);
+        return dtos(List.of(a)).get(0);
     }
 
     public AssetResponse update(Long id, AssetRequest req) {
@@ -78,7 +78,7 @@ public class AssetServiceImpl implements AssetService {
         copy(a, req);
         assets.flush();
         audit.updated("asset", id, before, snapshot(a));
-        return dtos(List.of(a), true).get(0);
+        return dtos(List.of(a)).get(0);
     }
 
     @Transactional(readOnly = true)
@@ -110,7 +110,7 @@ public class AssetServiceImpl implements AssetService {
     }
 
     /** Arma las respuestas resolviendo nombres en lote (sin consultas por fila). */
-    private List<AssetResponse> dtos(List<Asset> list, boolean withPhoto) {
+    private List<AssetResponse> dtos(List<Asset> list) {
         if (list.isEmpty()) return List.of();
         Collection<Long> ids = list.stream().map(Asset::getId).toList();
         Map<Long, String> categoryNames = categories.findAllById(list.stream().map(Asset::getCategoryId).collect(Collectors.toSet())).stream()
@@ -125,6 +125,8 @@ public class AssetServiceImpl implements AssetService {
         byId.values().forEach(l -> Arrays.stream(l.getPath().split("/")).filter(s -> !s.isEmpty()).forEach(s -> ancestors.add(Long.valueOf(s))));
         locations.findAllById(ancestors).forEach(l -> byId.put(l.getId(), l));
 
+        Map<Long, Long> photos = attachments.findLatestImages("ASSET", ids).stream().collect(Collectors.toMap(AttachmentRepository.OwnerImage::getOwnerId, AttachmentRepository.OwnerImage::getId));
+
         List<AssetResponse> out = new ArrayList<>();
         for (Asset a : list) {
             AssetRepository.OpenCustody c = custody.get(a.getId());
@@ -132,7 +134,7 @@ public class AssetServiceImpl implements AssetService {
             Location loc = a.getCurrentLocationId() == null ? null : byId.get(a.getCurrentLocationId());
             String locPath = loc == null ? null : Arrays.stream(loc.getPath().split("/")).filter(s -> !s.isEmpty())
                     .map(s -> byId.get(Long.valueOf(s))).filter(Objects::nonNull).map(Location::getName).collect(Collectors.joining(" › "));
-            Long photo = !withPhoto ? null : attachments.findLatestImage("ASSET", a.getId()).orElse(null);
+            Long photo = photos.get(a.getId());
             out.add(new AssetResponse(a.getId(), a.getPublicId(), a.getCode(), a.getName(), a.getDescription(), a.getCategoryId(),
                     categoryNames.get(a.getCategoryId()), a.getBrand(), a.getModel(), a.getSerialNumber(), a.getAcquiredOn(), a.getSupplier(),
                     a.getAcquisitionCost(), a.getPhysicalCondition(), a.getLifecycleStatus(), operational,

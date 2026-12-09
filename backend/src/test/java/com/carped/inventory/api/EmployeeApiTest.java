@@ -67,4 +67,32 @@ class EmployeeApiTest extends ApiTest {
     @Test void blankNameIsRejected() throws Exception {
         post(adminToken(), "/api/v1/employees", "{\"fullName\":\"  \"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
+
+    @Test void employeeProfileComposesFullNameAndValidatesFormats() throws Exception {
+        String admin = adminToken();
+        String dni = String.format("5%07d", (long) (Math.random() * 1e7));
+        long id = id(post(admin, "/api/v1/employees", ("{\"firstName\":\"Luis\",\"paternalSurname\":\"Mamani\",\"maternalSurname\":\"Quispe\",\"sex\":\"M\","
+                + "\"documentNumber\":\"%s\",\"phone\":\"912345678\",\"email\":\"luis@correo.pe\",\"address\":\"Jr. Cusco 45\"}").formatted(dni))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.fullName").value("Luis Mamani Quispe"))
+                .andExpect(jsonPath("$.sex").value("M")).andExpect(jsonPath("$.address").value("Jr. Cusco 45")));
+        get(admin, "/api/v1/employees/" + id).andExpect(jsonPath("$.paternalSurname").value("Mamani")).andExpect(jsonPath("$.email").value("luis@correo.pe"));
+        post(admin, "/api/v1/employees", "{\"firstName\":\"Sin Apellido\"}").andExpect(status().isBadRequest());
+        post(admin, "/api/v1/employees", "{\"fullName\":\"Ok\",\"documentNumber\":\"123\"}").andExpect(status().isBadRequest());
+        post(admin, "/api/v1/employees", "{\"fullName\":\"Ok\",\"phone\":\"12\"}").andExpect(status().isBadRequest());
+        post(admin, "/api/v1/employees", "{\"fullName\":\"Ok\",\"email\":\"no-es-correo\"}").andExpect(status().isBadRequest());
+    }
+
+    @Test void documentTypeSetsTheFormatAndUniquenessIsPerType() throws Exception {
+        String admin = adminToken();
+        String ce = "CE" + uid().toUpperCase() + "1";            // 11 caracteres alfanuméricos
+        String body = "{\"firstName\":\"Carlos\",\"paternalSurname\":\"Rojas\",\"documentType\":\"%s\",\"documentNumber\":\"%s\"}";
+        long id = id(post(admin, "/api/v1/employees", body.formatted("CE", ce.toLowerCase())).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.documentType").value("CE")).andExpect(jsonPath("$.documentNumber").value(ce)));   // se guarda en mayúsculas
+        post(admin, "/api/v1/employees", body.formatted("CE", ce)).andExpect(status().isConflict());                   // mismo tipo y número
+        post(admin, "/api/v1/employees", body.formatted("PASAPORTE", ce)).andExpect(status().isCreated());              // otro tipo: es otro documento
+        post(admin, "/api/v1/employees", body.formatted("DNI", "ABC12345")).andExpect(status().isBadRequest());         // un DNI son 8 dígitos
+        post(admin, "/api/v1/employees", body.formatted("CE", "123")).andExpect(status().isBadRequest());
+        post(admin, "/api/v1/employees", body.formatted("LICENCIA", "12345678")).andExpect(status().isBadRequest());
+        assertTrue(id > 0);
+    }
 }

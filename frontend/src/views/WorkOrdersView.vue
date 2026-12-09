@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import CategorySelect from '../components/CategorySelect.vue'
+import PageHeader from '../components/PageHeader.vue'
+import StatusBadge from '../components/StatusBadge.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import Modal from '../components/Modal.vue'
@@ -61,7 +64,7 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
 </script>
 
 <template>
-  <h2>Trabajos</h2>
+  <PageHeader title="Trabajos" />
   <div class="row" style="margin-bottom:1rem">
     <input v-model="f.q" placeholder="Buscar por nombre o código" />
     <select v-model="f.projectId"><option :value="null">Todas las obras</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.code }} · {{ p.name }}</option></select>
@@ -128,9 +131,9 @@ const decidir = (id: number, action: string) => run(() => api.post(`/work-order-
     <p v-else><small>Aún no hay solicitudes. Lo solicitado es una reserva lógica; la entrega real se registra en "Nueva operación".</small></p>
     <div v-if="request && ['PLANNED', 'IN_PROGRESS'].includes(detail.status)" class="card" style="margin-top:.6rem">
       <div class="row"><input v-model="req.q" placeholder="Pedir una herramienta concreta (código o nombre)…" /></div>
-      <div v-for="a in req.found" :key="a.id" class="row"><button class="link" @click="pedirHerramienta(a)">+ {{ a.code }} · {{ a.name }}</button><span class="tag" :class="a.operationalStatus">{{ a.operationalStatus }}</span></div>
+      <div v-for="a in req.found" :key="a.id" class="row"><button class="link" @click="pedirHerramienta(a)">+ {{ a.code }} · {{ a.name }}</button><StatusBadge :status="a.operationalStatus" /></div>
       <div class="row" style="margin-top:.4rem">
-        <select v-model="req.categoryId"><option :value="null">…o N de una categoría</option><option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option></select>
+        <CategorySelect v-model="req.categoryId" :categories="categories" mode="tree" :empty-value="null" empty-label="…o N de una categoría" />
         <input type="number" min="1" max="50" v-model.number="req.quantity" style="max-width:90px" />
         <button :disabled="!req.categoryId" @click="pedirCategoria">Solicitar</button>
       </div>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
+import StatusBadge from '../components/StatusBadge.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
@@ -92,7 +94,7 @@ async function enviar() {
 </script>
 
 <template>
-  <h2>Nueva operación</h2>
+  <PageHeader title="Nueva operación" />
   <div class="row" style="margin-bottom:1rem">
     <button v-for="[k, label] in tabs" :key="k" :class="{ primary: kind === k }" @click="kind = k">{{ label }}</button>
   </div>
@@ -105,14 +107,14 @@ async function enviar() {
     <div v-if="found.length" class="card" style="padding:.4rem">
       <div v-for="a in found" :key="a.id" class="row" style="padding:.25rem">
         <button class="link" @click="add(a)">+ {{ a.code }} · {{ a.name }}</button>
-        <span class="tag" :class="a.operationalStatus">{{ a.operationalStatus }}</span>
+        <StatusBadge :status="a.operationalStatus" />
         <small>{{ a.custodianName ?? a.locationName }}</small>
       </div>
     </div>
     <table v-if="picked.length">
       <tr v-for="a in picked" :key="a.id">
         <td>{{ a.code }}</td><td>{{ a.name }}</td>
-        <td><span class="tag" :class="a.operationalStatus">{{ a.operationalStatus }}</span> {{ a.custodianName ?? a.locationName }}</td>
+        <td><StatusBadge :status="a.operationalStatus" /> {{ a.custodianName ?? a.locationName }}</td>
         <td><button class="danger" @click="remove(a.id)">Quitar</button></td>
       </tr>
     </table>

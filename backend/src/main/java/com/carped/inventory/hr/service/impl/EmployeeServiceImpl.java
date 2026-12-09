@@ -4,6 +4,7 @@ import com.carped.inventory.common.audit.AuditService;
 import com.carped.inventory.common.exception.BusinessException;
 import com.carped.inventory.common.exception.NotFoundException;
 import com.carped.inventory.common.security.CurrentUser;
+import com.carped.inventory.common.validation.DocumentType;
 import com.carped.inventory.common.web.PageResponse;
 import com.carped.inventory.hr.dto.*;
 import com.carped.inventory.hr.model.Employee;
@@ -71,14 +72,27 @@ public class EmployeeServiceImpl implements EmployeeService {
     private Employee find(Long id) { return repo.findById(id).orElseThrow(() -> new NotFoundException("Trabajador no encontrado: " + id)); }
 
     private void copy(Employee e, EmployeeRequest r, boolean mayEditDocument) {
-        e.setFullName(r.fullName().trim());
-        if (mayEditDocument && r.documentNumber() != null) e.setDocumentNumber(r.documentNumber().isBlank() ? null : r.documentNumber().trim());
+        String first = blank(r.firstName());
+        if (first != null) {
+            e.setFirstName(first); e.setPaternalSurname(blank(r.paternalSurname())); e.setMaternalSurname(blank(r.maternalSurname()));
+            e.setFullName(String.join(" ", java.util.stream.Stream.of(first, e.getPaternalSurname(), e.getMaternalSurname()).filter(java.util.Objects::nonNull).toList()));
+        } else {
+            e.setFullName(r.fullName().trim());   // alternativa: solo nombre completo
+            e.setFirstName(null); e.setPaternalSurname(null); e.setMaternalSurname(null);
+        }
+        e.setSex(blank(r.sex())); e.setEmail(blank(r.email())); e.setAddress(blank(r.address()));
+        if (mayEditDocument && r.documentNumber() != null) {
+            String n = DocumentType.normalize(r.documentNumber());
+            e.setDocumentNumber(n); e.setDocumentType(n == null ? null : DocumentType.of(r.documentType()).name());
+        }
         e.setJobTitle(r.jobTitle()); e.setArea(r.area()); e.setPhone(r.phone()); e.setHiredOn(r.hiredOn()); e.setNotes(r.notes());
     }
 
+    private static String blank(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
     private Map<String, Object> snapshot(Employee e) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("fullName", e.getFullName());
+        m.put("fullName", e.getFullName()); m.put("sex", e.getSex());
         m.put("documentNumber", e.getDocumentNumber() == null ? null : mask(e.getDocumentNumber()));   // la auditoría tampoco guarda el DNI completo
         m.put("jobTitle", e.getJobTitle()); m.put("area", e.getArea()); m.put("phone", e.getPhone());
         m.put("status", e.getStatus().name()); m.put("hiredOn", e.getHiredOn()); m.put("leftOn", e.getLeftOn()); m.put("notes", e.getNotes());
@@ -87,8 +101,8 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     private EmployeeResponse dto(Employee e) {
         String doc = e.getDocumentNumber() == null ? null : current.has(DOC_PERMISSION) ? e.getDocumentNumber() : mask(e.getDocumentNumber());
-        return new EmployeeResponse(e.getId(), e.getCode(), e.getFullName(), doc, e.getJobTitle(), e.getArea(), e.getPhone(),
-                e.getStatus(), e.getHiredOn(), e.getLeftOn(), e.getNotes());
+        return new EmployeeResponse(e.getId(), e.getCode(), e.getFullName(), e.getFirstName(), e.getPaternalSurname(), e.getMaternalSurname(), e.getSex(),
+                e.getDocumentType(), doc, e.getJobTitle(), e.getArea(), e.getPhone(), e.getEmail(), e.getAddress(), e.getStatus(), e.getHiredOn(), e.getLeftOn(), e.getNotes());
     }
 
     static String mask(String doc) { return doc.length() <= 4 ? "****" : "****" + doc.substring(doc.length() - 4); }

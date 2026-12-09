@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
 import { onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import LocationItem from '../components/LocationItem.vue'
+import EmptyState from '../components/EmptyState.vue'
 import Modal from '../components/Modal.vue'
+import StatusBadge from '../components/StatusBadge.vue'
 import { flatten } from '../locations'
 import { can } from '../session'
 import type { LocationNode, LocationType } from '../types'
@@ -19,6 +22,8 @@ const dialog = ref<Dialog | null>(null)
 
 const manage = can('location:manage')
 const admin = can('settings:manage')
+const tab = ref<'tree' | 'types'>('tree')
+const showNewType = ref(false)
 
 // --- Tipos de ubicación (cada empresa define los suyos) ---
 const allTypes = ref<LocationType[]>([])
@@ -34,7 +39,7 @@ async function typeAction(fn: () => Promise<unknown>) {
   typeError.value = ''
   try { await fn(); editing.value = null; typeName.value = ''; await Promise.all([load(), loadTypes()]) } catch (e) { typeError.value = errorMessage(e) }
 }
-const addType = () => typeAction(() => api.post('/location-types', { name: typeName.value }))
+const addType = async () => { await typeAction(() => api.post('/location-types', { name: typeName.value })); if (!typeError.value) showNewType.value = false }
 const renameType = () => editing.value && typeAction(() => api.put(`/location-types/${editing.value!.id}`, { name: editing.value!.name }))
 const toggleType = (t: LocationType) => typeAction(() => api.post(`/location-types/${t.id}/${t.active ? 'deactivate' : 'activate'}`))
 
@@ -80,43 +85,55 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
 </script>
 
 <template>
-  <div class="row" style="margin-bottom:.8rem">
-    <h2 style="margin:0;flex:1 1 auto">Ubicaciones físicas</h2>
-    <button v-if="manage" class="primary" @click="addRoot">+ Nuevo almacén o sede</button>
+  <PageHeader title="Ubicaciones físicas" subtitle="Cada almacén define su propia estructura, sin niveles fijos">
+    <button v-if="manage && tab === 'tree'" class="primary" @click="addRoot">+ Nuevo almacén o sede</button>
+    <button v-if="admin && tab === 'types'" class="primary" @click="showNewType = true">+ Nuevo tipo</button>
+  </PageHeader>
+
+  <div class="tabs">
+    <button :class="{ on: tab === 'tree' }" @click="tab = 'tree'">Estructura</button>
+    <button v-if="admin" :class="{ on: tab === 'types' }" @click="tab = 'types'">Tipos de ubicación<span>{{ allTypes.length }}</span></button>
   </div>
-  <p class="muted">Cada almacén tiene su propia estructura: puede contener altillos, cuartos, patios, estantes, niveles, casilleros… sin niveles fijos.</p>
   <p v-if="error" class="err">{{ error }}</p>
 
-  <div class="card tree">
+  <div v-if="tab === 'tree'" class="card tree">
     <ul>
       <LocationItem v-for="n in tree" :key="n.id" :node="n" :manage="manage" @add="addChild" @edit="edit" @move="move" @deactivate="deactivate" />
     </ul>
-    <p v-if="!tree.length" class="muted">Todavía no hay ubicaciones. Empiece creando un almacén.</p>
+    <EmptyState v-if="!tree.length" text="Todavía no hay ubicaciones. Empiece creando un almacén." />
   </div>
 
-  <div v-if="admin" class="card" style="margin-top:1rem">
-    <h3 style="margin-top:0">Tipos de ubicación</h3>
-    <p class="muted">Los tipos describen la estructura real de su empresa (almacén, altillo, estante, casillero, patio…). Cree los que necesite; el sistema no asume niveles fijos.</p>
+  <template v-if="tab === 'types' && admin">
+    <p class="muted" style="margin:0 0 .8rem">Los tipos describen los niveles de su estructura (almacén, altillo, estante, casillero, patio…). Cree los que necesite al elegir el tipo de cada ubicación.</p>
     <p v-if="typeError" class="err">{{ typeError }}</p>
-    <ul style="list-style:none;padding:0;margin:0">
-      <li v-for="t in allTypes" :key="t.id" class="row" style="padding:.25rem 0;border-top:1px solid #eee">
-        <template v-if="editing?.id === t.id">
-          <input v-model="editing.name" maxlength="80" style="flex:1 1 auto" @keyup.enter="renameType" />
-          <button class="primary" @click="renameType">Guardar</button>
-          <button @click="editing = null">Cancelar</button>
-        </template>
-        <template v-else>
-          <span style="flex:1 1 auto" :class="{ muted: !t.active }">{{ t.name }} <small class="muted">· {{ t.usedBy }} en uso{{ t.active ? '' : ' · inactivo' }}</small></span>
-          <button @click="editing = { id: t.id, name: t.name }">Renombrar</button>
-          <button :disabled="t.active && !!t.usedBy" :title="t.active && t.usedBy ? 'Hay ubicaciones que usan este tipo' : ''" @click="toggleType(t)">{{ t.active ? 'Desactivar' : 'Reactivar' }}</button>
-        </template>
-      </li>
-    </ul>
-    <form class="row" style="margin-top:.6rem" @submit.prevent="addType">
-      <input v-model="typeName" required maxlength="80" placeholder="Nuevo tipo (ej. Altillo)" style="flex:1 1 auto" />
-      <button class="primary">+ Agregar tipo</button>
+    <table>
+      <thead><tr><th>Tipo</th><th>Ubicaciones en uso</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+        <tr v-for="t in allTypes" :key="t.id">
+          <td>
+            <div v-if="editing?.id === t.id" class="row" style="flex-wrap:nowrap">
+              <input v-model="editing.name" maxlength="80" @keyup.enter="renameType" /><button class="primary" @click="renameType">Guardar</button><button @click="editing = null">Cancelar</button>
+            </div>
+            <b v-else :class="{ muted: !t.active }">{{ t.name }}</b>
+          </td>
+          <td>{{ t.usedBy }}</td>
+          <td><StatusBadge :status="t.active ? 'ACTIVE' : 'INACTIVE'" /></td>
+          <td class="actions">
+            <button @click="editing = { id: t.id, name: t.name }">Renombrar</button>
+            <button :disabled="t.active && !!t.usedBy" :title="t.active && t.usedBy ? 'Hay ubicaciones que usan este tipo' : ''" @click="toggleType(t)">{{ t.active ? 'Desactivar' : 'Reactivar' }}</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </template>
+
+  <Modal v-if="showNewType" title="Nuevo tipo de ubicación" @close="showNewType = false">
+    <form @submit.prevent="addType" class="grid2" style="grid-template-columns:1fr">
+      <label>Nombre *<input v-model="typeName" required maxlength="80" placeholder="Ej. Altillo, Patio, Casillero" autofocus /></label>
+      <p v-if="typeError" class="err">{{ typeError }}</p>
+      <div class="row"><button class="primary">Agregar</button><button type="button" @click="showNewType = false">Cancelar</button></div>
     </form>
-  </div>
+  </Modal>
 
   <Modal v-if="dialog?.kind === 'form'" :title="dialog.title" @close="dialog = null">
     <form class="grid2" @submit.prevent="submit">

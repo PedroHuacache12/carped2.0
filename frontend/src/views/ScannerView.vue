@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
+import StatusBadge from '../components/StatusBadge.vue'
 import jsQR from 'jsqr'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -90,7 +92,7 @@ onBeforeUnmount(stopCamera)
 </script>
 
 <template>
-  <h2>Escanear</h2>
+  <PageHeader title="Escanear" />
   <div class="cam">
     <video ref="video" playsinline muted></video>
     <div v-if="cameraOn" class="frame"></div>
@@ -108,7 +110,7 @@ onBeforeUnmount(stopCamera)
     <div v-for="a in batch" :key="a.id" class="item">
       <div><router-link :to="'/assets/' + a.id"><b>{{ a.code }}</b></router-link> · {{ a.name }}<br>
         <small class="muted">{{ a.custodianName ? 'Con ' + a.custodianName : (a.locationName ?? 'Sin ubicación') }}</small></div>
-      <span class="tag" :class="a.operationalStatus">{{ a.operationalStatus }}</span>
+      <StatusBadge :status="a.operationalStatus" />
       <button class="danger" @click="remove(a.id)">✕</button>
     </div>
     <div class="row" style="margin-top:.8rem">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../api'
@@ -43,7 +44,7 @@ const revertir = () => {
 </script>
 
 <template>
-  <h2>Comprobantes</h2>
+  <PageHeader title="Comprobantes" />
   <div class="row" style="margin-bottom:1rem">
     <select v-model="f.type"><option value="">Todos los tipos</option><option value="ENTREGA">Entregas</option><option value="DEVOLUCION">Devoluciones</option>
       <option value="TRANSFERENCIA_CUSTODIA">Transferencias de custodia</option><option value="TRASLADO">Traslados</option><option value="AJUSTE">Reversiones</option></select>

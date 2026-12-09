@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import type { Custody, Page } from '../types'
@@ -21,7 +22,7 @@ watch(() => f.overdue, () => { f.page = 0; load() })
 </script>
 
 <template>
-  <h2>Herramientas en custodia</h2>
+  <PageHeader title="En custodia" subtitle="Herramientas que están en manos de alguien" />
   <label class="row" style="margin-bottom:1rem"><input type="checkbox" v-model="f.overdue" /> Solo con devolución vencida</label>
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
   <table>

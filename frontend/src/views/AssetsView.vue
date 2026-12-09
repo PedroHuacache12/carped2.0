@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import CategorySelect from '../components/CategorySelect.vue'
+import PageHeader from '../components/PageHeader.vue'
+import EmptyState from '../components/EmptyState.vue'
+import AppIcon from '../components/AppIcon.vue'
+import AssetCard from '../components/AssetCard.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
@@ -6,7 +11,7 @@ import AssetForm from '../components/AssetForm.vue'
 import LabelPrint from '../components/LabelPrint.vue'
 import { flatten, type FlatLocation } from '../locations'
 import { can } from '../session'
-import type { Asset, Category, LocationNode, Page } from '../types'
+import type { Asset, Category, Dashboard, LocationNode, Page } from '../types'
 
 const router = useRouter()
 const route = useRoute()
@@ -20,6 +25,9 @@ const locations = ref<FlatLocation[]>([])
 const selected = ref<Set<number>>(new Set())
 const showForm = ref(false)
 const showLabels = ref(false)
+const counts = ref<Record<string, number> | null>(null)
+const totalAll = ref(0)
+const tabs = [{ v: '', l: 'Todas' }, { v: 'DISPONIBLE', l: 'Disponibles' }, { v: 'ASIGNADO', l: 'Asignadas' }, { v: 'EN_MANTENIMIENTO', l: 'Mantenimiento' }, { v: 'PERDIDO', l: 'Perdidas' }, { v: 'BAJA', l: 'De baja' }]
 
 const f = reactive({
   q: '', categoryId: '', status: '', page: 0,
@@ -40,6 +48,7 @@ async function load() {
 }
 
 onMounted(async () => {
+  if (can('report:read')) api.get<Dashboard>('/dashboard').then(d => { counts.value = d.byStatus; totalAll.value = d.totalAssets }).catch(() => undefined)
   ;[categories.value, locations.value] = await Promise.all([
     api.get<Category[]>('/asset-categories'),
     api.get<LocationNode[]>('/locations/tree').then(t => flatten(t)).catch(() => []),
@@ -56,41 +65,27 @@ const onSaved = (a: Asset) => { showForm.value = false; router.push(`/assets/${a
 </script>
 
 <template>
-  <div class="row" style="margin-bottom:.8rem">
-    <h2 style="margin:0;flex:1 1 auto">Herramientas <span class="muted">({{ total }})</span></h2>
+  <PageHeader title="Herramientas" :subtitle="`${total} registradas`">
     <button v-if="selected.size" @click="showLabels = true">Imprimir etiquetas ({{ selected.size }})</button>
     <button v-if="can('asset:write')" class="primary" @click="showForm = true">+ Nueva herramienta</button>
+  </PageHeader>
+
+  <div class="tabs">
+    <button v-for="t in tabs" :key="t.v" :class="{ on: f.status === t.v }" @click="f.status = t.v">{{ t.l }}<span v-if="counts">{{ t.v ? (counts[t.v] ?? 0) : totalAll }}</span></button>
   </div>
 
-  <div class="row" style="margin-bottom:.8rem">
-    <input v-model="f.q" placeholder="Buscar por código, nombre, marca o serie…" />
-    <select v-model="f.categoryId"><option value="">Todas las categorías</option><option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option></select>
+  <div class="toolbar">
+    <label class="search"><AppIcon name="search" :size="16" /><input v-model="f.q" placeholder="Buscar por código, nombre, marca o serie…" /></label>
+    <CategorySelect v-model="f.categoryId" :categories="categories" mode="tree" empty-label="Todas las categorías" />
     <select v-model="f.locationId"><option value="">Todas las ubicaciones</option><option v-for="l in locations" :key="l.id" :value="l.id">{{ l.label }}</option></select>
-    <select v-model="f.status">
-      <option value="">Todos los estados</option>
-      <option v-for="s in ['DISPONIBLE','ASIGNADO','EN_MANTENIMIENTO','FUERA_DE_SERVICIO','PERDIDO','BAJA']" :key="s">{{ s }}</option>
-    </select>
+    <label class="all"><input type="checkbox" :checked="items.length > 0 && selected.size === items.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" /> Seleccionar todo</label>
   </div>
   <p v-if="error" class="err">{{ error }}</p>
 
-  <table>
-    <thead><tr>
-      <th><input type="checkbox" :checked="items.length > 0 && selected.size === items.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" /></th>
-      <th>Código</th><th>Herramienta</th><th>Categoría</th><th>Estado</th><th>Ubicación</th><th>Responsable</th>
-    </tr></thead>
-    <tbody>
-      <tr v-for="a in items" :key="a.id" class="clickable">
-        <td><input type="checkbox" :checked="selected.has(a.id)" @change="toggle(a.id)" /></td>
-        <td><router-link :to="`/assets/${a.id}`">{{ a.code }}</router-link></td>
-        <td>{{ a.name }} <span class="muted">{{ a.brand }}</span></td>
-        <td>{{ a.categoryName }}</td>
-        <td><span class="tag" :class="a.operationalStatus">{{ a.operationalStatus }}</span></td>
-        <td>{{ a.locationPath ?? '—' }}</td>
-        <td>{{ a.custodianName ?? '—' }}</td>
-      </tr>
-      <tr v-if="!items.length"><td colspan="7" class="muted">No hay herramientas con esos filtros.</td></tr>
-    </tbody>
-  </table>
+  <div class="list">
+    <AssetCard v-for="a in items" :key="a.id" :asset="a" :selected="selected.has(a.id)" @toggle="toggle(a.id)" />
+    <div v-if="!items.length" class="card"><EmptyState text="No hay herramientas con esos filtros." /></div>
+  </div>
 
   <div v-if="totalPages > 1" class="pager">
     <button :disabled="f.page === 0" @click="f.page--; load()">‹ Anterior</button>

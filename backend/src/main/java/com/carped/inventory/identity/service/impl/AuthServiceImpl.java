@@ -79,7 +79,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(readOnly = true)
     public MeResponse me(String email) {
         AppUser u = users.findByEmailAndActiveTrue(email).orElseThrow(InvalidCredentialsException::new);
-        return new MeResponse(u.getEmail(),
+        return new MeResponse(u.getEmail(), u.fullName(),
                 u.getRoles().stream().map(Role::getCode).sorted().toList(),
                 u.permissionCodes().stream().sorted().toList(), u.isMustChangePassword());
     }

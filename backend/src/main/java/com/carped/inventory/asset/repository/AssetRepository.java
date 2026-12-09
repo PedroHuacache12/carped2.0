@@ -35,7 +35,9 @@ public interface AssetRepository extends JpaRepository<Asset, Long> {
                or lower(coalesce(a.serial_number, '')) like lower(concat('%', cast(:q as text), '%'))
                or lower(coalesce(a.brand, '')) like lower(concat('%', cast(:q as text), '%')))
           and (cast(:categoryId as bigint) is null or a.category_id = cast(:categoryId as bigint)
-               or a.category_id in (select id from asset_category where parent_id = cast(:categoryId as bigint)))
+               or a.category_id in (with recursive sub as (select id from asset_category where id = cast(:categoryId as bigint)
+                                                           union all select c.id from asset_category c join sub on c.parent_id = sub.id)
+                                    select id from sub))
           and (cast(:locationPath as text) is null
                or a.current_location_id in (select id from location where path like concat(cast(:locationPath as text), '%')))
           and (cast(:status as text) is null or """ + OPERATIONAL + " = cast(:status as text))";

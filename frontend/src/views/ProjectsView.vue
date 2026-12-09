@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import Modal from '../components/Modal.vue'
@@ -43,7 +44,7 @@ async function cambiar(p: Project, status: string) {
 </script>
 
 <template>
-  <h2>Obras</h2>
+  <PageHeader title="Obras" />
   <div class="row" style="margin-bottom:1rem">
     <input v-model="f.q" placeholder="Buscar por nombre, código o cliente" />
     <select v-model="f.status"><option value="">Todos los estados</option><option v-for="(l, k) in labels" :key="k" :value="k">{{ l }}</option></select>

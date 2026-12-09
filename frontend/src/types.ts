@@ -1,6 +1,6 @@
 export interface Page<T> { items: T[]; page: number; size: number; total: number; totalPages: number }
 
-export interface Me { email: string; roles: string[]; permissions: string[]; mustChangePassword: boolean }
+export interface Me { email: string; fullName: string; roles: string[]; permissions: string[]; mustChangePassword: boolean }
 
 export interface Category { id: number; parentId: number | null; name: string }
 
@@ -21,8 +21,10 @@ export interface Asset {
 }
 
 export interface Employee {
-  id: number; code: string; fullName: string; documentNumber: string | null; jobTitle: string | null; area: string | null
-  phone: string | null; status: 'ACTIVE' | 'INACTIVE'; hiredOn: string | null; leftOn: string | null; notes: string | null
+  id: number; code: string; fullName: string; firstName: string | null; paternalSurname: string | null; maternalSurname: string | null
+  sex: 'M' | 'F' | null; documentType: string | null; documentNumber: string | null; jobTitle: string | null; area: string | null
+  phone: string | null; email: string | null; address: string | null
+  status: 'ACTIVE' | 'INACTIVE'; hiredOn: string | null; leftOn: string | null; notes: string | null
 }
 
 export interface Attachment { id: number; fileName: string; mimeType: string; sizeBytes: number; uploadedAt: string }
@@ -32,7 +34,11 @@ export interface TimelineEntry {
   fromLocation: string | null; toLocation: string | null; reason: string | null; notes: string | null; diff: string | null
 }
 
-export interface AppUser { id: number; email: string; active: boolean; employeeId: number | null; roles: string[] }
+export interface AppUser {
+  id: number; email: string; active: boolean; employeeId: number | null; roles: string[]
+  fullName: string; firstName: string | null; paternalSurname: string | null; maternalSurname: string | null
+  sex: 'M' | 'F' | null; documentType: string | null; documentNumber: string | null; phone: string | null; address: string | null
+}
 export interface Role { code: string; name: string; permissions: string[] }
 export interface LabelTemplate { id: number; name: string; columns: number; rows: number }
 

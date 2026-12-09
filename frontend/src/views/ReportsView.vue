@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import { can } from '../session'
@@ -32,7 +33,7 @@ const pick = () => { table.value = null; run() }
 </script>
 
 <template>
-  <h2>Reportes</h2>
+  <PageHeader title="Reportes" />
   <div class="row" style="margin-bottom:1rem">
     <select v-model="sel" @change="pick"><option v-for="r in reports" :key="r.name" :value="r.name">{{ r.title }}</option></select>
     <template v-if="current()?.params.includes('from')"><label>Desde <input type="date" v-model="f.from" /></label><label>Hasta <input type="date" v-model="f.to" /></label></template>
