@@ -1,0 +1,25 @@
+:root { --c: #0b5ed7; --bg: #f4f6f8; --bd: #d9dee3; --err: #c62828; font-family: system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: #1d2733; }
+header { background: #fff; border-bottom: 1px solid var(--bd); display: flex; gap: .5rem; align-items: center; padding: .6rem 1rem; flex-wrap: wrap; }
+header b { margin-right: 1rem; }
+main { max-width: 1100px; margin: 1rem auto; padding: 0 1rem; }
+button { cursor: pointer; border: 1px solid var(--bd); background: #fff; border-radius: 6px; padding: .4rem .7rem; font: inherit; }
+button.primary { background: var(--c); color: #fff; border-color: var(--c); }
+button.tab.on { background: var(--c); color: #fff; border-color: var(--c); }
+button.danger { color: var(--err); }
+input, select, textarea { font: inherit; padding: .4rem .5rem; border: 1px solid var(--bd); border-radius: 6px; width: 100%; }
+.bar { display: flex; gap: .5rem; margin-bottom: .8rem; flex-wrap: wrap; }
+.bar input, .bar select { width: auto; flex: 1 1 160px; }
+table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--bd); }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--bd); font-size: .92rem; }
+td.acc { white-space: nowrap; display: flex; gap: .3rem; }
+.tag { padding: .1rem .5rem; border-radius: 99px; font-size: .78rem; background: #e3e8ee; }
+.tag.DISPONIBLE { background: #d7f3de; } .tag.EN_USO { background: #fff0c2; }
+.tag.REPARACION { background: #ffd9d9; } .tag.BAJA { background: #ddd; }
+.modal-bg { position: fixed; inset: 0; background: #0006; display: grid; place-items: center; padding: 1rem; }
+.modal { background: #fff; border-radius: 10px; padding: 1rem; width: min(480px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: .6rem; }
+.modal.wide { width: min(760px, 100%); }
+.err { color: var(--err); }
+.login { max-width: 340px; margin: 15vh auto; background: #fff; padding: 1.5rem; border-radius: 10px; display: grid; gap: .7rem; border: 1px solid var(--bd); }
+@media (max-width: 700px) { table { display: block; overflow-x: auto; } }
