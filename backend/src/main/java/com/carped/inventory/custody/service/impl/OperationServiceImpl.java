@@ -19,6 +19,8 @@ import com.carped.inventory.hr.model.EmployeeStatus;
 import com.carped.inventory.hr.repository.EmployeeRepository;
 import com.carped.inventory.location.model.Location;
 import com.carped.inventory.location.repository.LocationRepository;
+import com.carped.inventory.project.service.WorkRequestSync;
+import com.carped.inventory.quality.service.DamageIntake;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,8 @@ class OperationServiceImpl implements OperationService {
     private final AssetMovementRepository movements;
     private final EmployeeRepository employees;
     private final LocationRepository locations;
+    private final WorkRequestSync workSync;
+    private final DamageIntake damage;
 
     // ---------------------------------------------------------------- entrega
 
@@ -52,6 +56,7 @@ class OperationServiceImpl implements OperationService {
             throw new BusinessException("WORK_REQUIRED", "Un préstamo temporal requiere un trabajo asociado o un motivo");
         if (req.workOrderId() != null && documents.countWorkOrder(req.workOrderId()) == 0)
             throw new NotFoundException("El trabajo " + req.workOrderId() + " no existe");
+        if (req.workOrderId() != null) workSync.requireDeliverable(req.workOrderId(), emp.getId());
 
         List<Asset> assets = support.lock(req.assetIds());
         prior = support.replay(key);
@@ -79,6 +84,7 @@ class OperationServiceImpl implements OperationService {
             c.setStatus(confirmNow ? CustodyStatus.ACTIVA : CustodyStatus.PENDIENTE_CONFIRMACION);
             if (confirmNow) { c.setAcceptedAt(now); c.setAcceptedMethod(req.acceptedMethod() == null ? AcceptedMethod.STOREKEEPER_ON_BEHALF : req.acceptedMethod()); }
             custodies.save(c);
+            workSync.delivered(req.workOrderId(), a.getId(), a.getCategoryId());
 
             AssetMovement m = support.movement(doc, a, "ENTREGA");
             m.setEmployeeId(emp.getId()); m.setToCustodianId(emp.getId()); m.setCustodyAssignmentId(c.getId()); m.setWorkOrderId(req.workOrderId());
@@ -144,6 +150,7 @@ class OperationServiceImpl implements OperationService {
             PhysicalCondition cond = after.get(a.getId());
             c.setStatus(CustodyStatus.CERRADA); c.setClosedAt(now); c.setClosedReason(ClosedReason.DEVUELTA);
             c.setClosingDocumentId(doc.getId()); c.setReceivedBy(support.userId());
+            workSync.returned(c.getWorkOrderId(), a.getId());
 
             AssetMovement m = support.movement(doc, a, "DEVOLUCION");
             m.setEmployeeId(c.getEmployeeId()); m.setFromCustodianId(c.getEmployeeId()); m.setCustodyAssignmentId(c.getId());
@@ -154,8 +161,11 @@ class OperationServiceImpl implements OperationService {
             support.save(m);
 
             a.setCurrentLocationId(dest.getId()); a.setPhysicalCondition(cond);
-            // ponytail: toda herramienta dañada queda fuera de servicio hasta que exista el flujo de evaluación (fase 4)
-            if (cond == PhysicalCondition.DANADO) a.setLifecycleStatus(LifecycleStatus.FUERA_DE_SERVICIO);
+            // una herramienta devuelta dañada queda fuera de servicio y abre un incidente para su evaluación
+            if (cond == PhysicalCondition.DANADO) {
+                a.setLifecycleStatus(LifecycleStatus.FUERA_DE_SERVICIO);
+                damage.open(a.getId(), c.getEmployeeId(), c.getId(), c.getWorkOrderId(), support.userId(), "Devuelta como dañada" + (items.get(a.getId()).notes() == null ? "" : ": " + items.get(a.getId()).notes()));
+            }
         }
         return result(doc);
     }
@@ -306,9 +316,14 @@ class OperationServiceImpl implements OperationService {
         for (AssetMovement m : reversed) {
             Asset a = byId.get(m.getAssetId());
             switch (m.getType()) {
-                case "ENTREGA" -> custodies.findById(m.getCustodyAssignmentId()).ifPresent(c -> c.setStatus(CustodyStatus.RECHAZADA));
+                case "ENTREGA" -> {
+                    custodies.findById(m.getCustodyAssignmentId()).ifPresent(c -> c.setStatus(CustodyStatus.RECHAZADA));
+                    workSync.deliveryReverted(m.getWorkOrderId(), a.getId());
+                }
                 case "DEVOLUCION" -> {
                     custodies.findById(m.getCustodyAssignmentId()).ifPresent(this::reopen);
+                    workSync.returnReverted(m.getWorkOrderId(), a.getId());
+                    damage.voidFor(a.getId(), m.getCustodyAssignmentId(), support.userId());
                     if (m.getConditionBefore() != null) a.setPhysicalCondition(PhysicalCondition.valueOf(m.getConditionBefore()));
                     if (a.getLifecycleStatus() == LifecycleStatus.FUERA_DE_SERVICIO && !"DANADO".equals(m.getConditionBefore())) a.setLifecycleStatus(LifecycleStatus.ACTIVO);
                 }

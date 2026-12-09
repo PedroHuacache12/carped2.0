@@ -31,6 +31,18 @@ public class LocationController {
     @GetMapping("/location-types") @PreAuthorize("hasAuthority('location:read')")
     public List<LocationTypeResponse> types() { return service.types(); }
 
+    @GetMapping("/location-types/all") @PreAuthorize("hasAuthority('settings:manage')")
+    public List<LocationTypeResponse> allTypes() { return service.allTypes(); }
+
     @PostMapping("/location-types") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('settings:manage')")
     public LocationTypeResponse createType(@Valid @RequestBody LocationTypeRequest req) { return service.createType(req); }
+
+    @PutMapping("/location-types/{id}") @PreAuthorize("hasAuthority('settings:manage')")
+    public LocationTypeResponse renameType(@PathVariable Long id, @Valid @RequestBody LocationTypeRequest req) { return service.renameType(id, req); }
+
+    @PostMapping("/location-types/{id}/deactivate") @PreAuthorize("hasAuthority('settings:manage')")
+    public LocationTypeResponse deactivateType(@PathVariable Long id) { return service.setTypeActive(id, false); }
+
+    @PostMapping("/location-types/{id}/activate") @PreAuthorize("hasAuthority('settings:manage')")
+    public LocationTypeResponse activateType(@PathVariable Long id) { return service.setTypeActive(id, true); }
 }

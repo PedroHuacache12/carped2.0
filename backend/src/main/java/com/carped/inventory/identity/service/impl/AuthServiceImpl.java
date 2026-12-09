@@ -1,7 +1,9 @@
 package com.carped.inventory.identity.service.impl;
 
 import com.carped.inventory.common.audit.AuditService;
+import com.carped.inventory.common.exception.BusinessException;
 import com.carped.inventory.common.exception.InvalidCredentialsException;
+import com.carped.inventory.identity.service.LoginThrottle;
 import com.carped.inventory.identity.dto.*;
 import com.carped.inventory.identity.model.AppUser;
 import com.carped.inventory.identity.model.RefreshToken;
@@ -34,14 +36,19 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder encoder;
     private final JwtEncoder jwtEncoder;
     private final AuditService audit;
+    private final LoginThrottle throttle;
     @Value("${app.jwt.minutes}") private long accessMinutes;
     @Value("${app.jwt.refresh-days}") private long refreshDays;
 
     @Transactional
-    public TokenResponse login(LoginRequest req) {
-        AppUser u = users.findByEmailAndActiveTrue(req.email().trim().toLowerCase())
+    public TokenResponse login(LoginRequest req, String ip) {
+        String email = req.email().trim().toLowerCase();
+        throttle.check(email, ip);
+        AppUser u = users.findByEmailAndActiveTrue(email)
                 .filter(x -> encoder.matches(req.password(), x.getPasswordHash()))
-                .orElseThrow(InvalidCredentialsException::new);
+                .orElse(null);
+        if (u == null) { throttle.failed(email, ip); throw new InvalidCredentialsException(); }
+        throttle.succeeded(email, ip);
         TokenResponse tokens = issue(u);
         audit.other("user", u.getId(), "LOGIN", Map.of("email", u.getEmail()));
         return tokens;
@@ -74,7 +81,22 @@ public class AuthServiceImpl implements AuthService {
         AppUser u = users.findByEmailAndActiveTrue(email).orElseThrow(InvalidCredentialsException::new);
         return new MeResponse(u.getEmail(),
                 u.getRoles().stream().map(Role::getCode).sorted().toList(),
-                u.permissionCodes().stream().sorted().toList());
+                u.permissionCodes().stream().sorted().toList(), u.isMustChangePassword());
+    }
+
+    /** Cambia la contraseña, cierra todas las demás sesiones y entrega una sesión nueva sin la restricción de cambio. */
+    @Transactional
+    public TokenResponse changePassword(String email, ChangePasswordRequest req) {
+        AppUser u = users.findByEmailAndActiveTrue(email).orElseThrow(InvalidCredentialsException::new);
+        if (!encoder.matches(req.currentPassword(), u.getPasswordHash())) throw new BusinessException("WRONG_PASSWORD", "La contraseña actual no es correcta");
+        if (req.newPassword().equalsIgnoreCase(u.getEmail()) || encoder.matches(req.newPassword(), u.getPasswordHash()))
+            throw new BusinessException("WEAK_PASSWORD", "La nueva contraseña debe ser distinta de la actual y de su correo");
+        u.setPasswordHash(encoder.encode(req.newPassword()));
+        u.setMustChangePassword(false);
+        users.flush();
+        refreshTokens.revokeAllOf(u.getId());
+        audit.other("user", u.getId(), "OTHER", Map.of("passwordChanged", true));
+        return issue(u);
     }
 
     private TokenResponse issue(AppUser u) {
@@ -82,6 +104,7 @@ public class AuthServiceImpl implements AuthService {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(u.getEmail()).issuedAt(now).expiresAt(now.plus(accessMinutes, ChronoUnit.MINUTES))
                 .claim("uid", u.getId())
+                .claim("mcp", u.isMustChangePassword())
                 .claim("perms", u.permissionCodes().stream().sorted().toList())
                 .build();
         String access = jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();

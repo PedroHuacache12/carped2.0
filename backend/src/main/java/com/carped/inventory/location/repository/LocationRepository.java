@@ -14,6 +14,8 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     @Query("select l from Location l where l.id = :id")
     Optional<Location> lockById(@Param("id") Long id);
 
+    long countByTypeIdAndActiveTrue(Long typeId);
+
     interface AssetCount { Long getLocationId(); long getTotal(); }
 
     @Query(value = "select current_location_id as locationId, count(*) as total from asset where current_location_id is not null group by current_location_id", nativeQuery = true)

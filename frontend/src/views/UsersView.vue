@@ -57,7 +57,7 @@ async function guardar() {
     <form @submit.prevent="guardar" class="grid2" style="grid-template-columns:1fr">
       <label>Correo *<input v-model="form.email" type="email" required :disabled="!!form.id" /></label>
       <label>{{ form.id ? 'Nueva contraseña (dejar vacío para no cambiarla)' : 'Contraseña * (mínimo 8 caracteres)' }}
-        <input v-model="form.password" type="password" :required="!form.id" minlength="8" autocomplete="new-password" />
+        <input v-model="form.password" type="password" :required="!form.id" minlength="10" autocomplete="new-password" />
       </label>
       <fieldset style="border:1px solid var(--bd);border-radius:6px">
         <legend>Roles</legend>

@@ -13,6 +13,8 @@ public class AppUser {
     @Column(name = "password_hash", nullable = false) private String passwordHash;
     @Column(name = "employee_id") private Long employeeId;
     private boolean active = true;
+    /** Contraseña temporal: hasta cambiarla, la API solo deja usar /auth/me, /auth/change-password y /auth/logout. */
+    @Column(name = "must_change_password") private boolean mustChangePassword;
 
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"),

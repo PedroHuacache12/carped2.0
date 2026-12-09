@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { errorMessage } from '../api'
-import { login } from '../session'
+import { login, session } from '../session'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,6 +16,7 @@ async function submit() {
   busy.value = true
   try {
     await login(email.value, password.value)
+    if (session.me?.mustChangePassword) { router.replace('/change-password'); return }
     const target = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
     router.replace(target)
   } catch (e) { error.value = errorMessage(e) } finally { busy.value = false }

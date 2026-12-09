@@ -89,11 +89,34 @@ class LocationApiTest extends ApiTest {
         assertFalse(jdbc.queryForObject("SELECT active FROM location WHERE id=?", Boolean.class, vacio));
     }
 
-    @Test void customLocationTypesRequireSettingsPermission() throws Exception {
-        String code = "TIPO_" + uid().toUpperCase();
-        post(tokenFor("ALMACENERO"), "/api/v1/location-types", "{\"code\":\"" + code + "\",\"name\":\"Galpón\"}").andExpect(status().isForbidden());
-        post(adminToken(), "/api/v1/location-types", "{\"code\":\"" + code + "\",\"name\":\"Galpón\"}").andExpect(status().isCreated());
-        post(adminToken(), "/api/v1/location-types", "{\"code\":\"" + code + "\",\"name\":\"Otra vez\"}").andExpect(status().isUnprocessableEntity());
-        post(adminToken(), "/api/v1/location-types", "{\"code\":\"minuscula\",\"name\":\"x\"}").andExpect(status().isBadRequest());
+    @Test void locationTypesAreManagedByName() throws Exception {
+        String n = "Estante metalico " + uid();
+        post(tokenFor("ALMACENERO"), "/api/v1/location-types", "{\"name\":\"" + n + "\"}").andExpect(status().isForbidden());
+        post(adminToken(), "/api/v1/location-types", "{\"name\":\"" + n + "\"}").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.startsWith("ESTANTE_METALICO_")))
+                .andExpect(jsonPath("$.active").value(true));
+        post(adminToken(), "/api/v1/location-types", "{\"name\":\"" + n.toUpperCase() + "\"}").andExpect(status().isUnprocessableEntity());
+        post(adminToken(), "/api/v1/location-types", "{\"name\":\"\"}").andExpect(status().isBadRequest());
+    }
+
+    @Test void renameKeepsCodeAndInUseTypeCannotBeDeactivated() throws Exception {
+        String n = "Galpon " + uid();
+        post(adminToken(), "/api/v1/location-types", "{\"name\":\"" + n + "\"}").andExpect(status().isCreated());
+        long id = jdbc.queryForObject("SELECT id FROM location_type WHERE name=?", Long.class, n);
+        String code = jdbc.queryForObject("SELECT code FROM location_type WHERE id=?", String.class, id);
+
+        put(adminToken(), "/api/v1/location-types/" + id, "{\"name\":\"" + n + " B\"}").andExpect(status().isOk());
+        assertEquals(code, jdbc.queryForObject("SELECT code FROM location_type WHERE id=?", String.class, id));
+
+        post(adminToken(), "/api/v1/locations", "{\"name\":\"Loc " + uid() + "\",\"typeId\":" + id + "}").andExpect(status().isCreated());
+        post(adminToken(), "/api/v1/location-types/" + id + "/deactivate", "{}").andExpect(status().isUnprocessableEntity());
+
+        jdbc.update("UPDATE location SET active=false WHERE type_id=?", id);
+        post(adminToken(), "/api/v1/location-types/" + id + "/deactivate", "{}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+        get(adminToken(), "/api/v1/location-types").andExpect(jsonPath("$[?(@.id==" + id + ")]").isEmpty());
+        get(adminToken(), "/api/v1/location-types/all").andExpect(jsonPath("$[?(@.id==" + id + ")]").isNotEmpty());
+        post(adminToken(), "/api/v1/locations", "{\"name\":\"Otra " + uid() + "\",\"typeId\":" + id + "}").andExpect(status().isUnprocessableEntity());
+        post(adminToken(), "/api/v1/location-types/" + id + "/activate", "{}").andExpect(status().isOk());
     }
 }

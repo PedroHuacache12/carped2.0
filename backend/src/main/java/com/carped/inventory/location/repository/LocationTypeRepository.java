@@ -7,4 +7,7 @@ import java.util.List;
 public interface LocationTypeRepository extends JpaRepository<LocationType, Long> {
     List<LocationType> findByActiveTrueOrderByName();
     boolean existsByCode(String code);
+    boolean existsByNameIgnoreCase(String name);
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+    List<LocationType> findAllByOrderByName();
 }

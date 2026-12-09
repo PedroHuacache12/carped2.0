@@ -1,0 +1,18 @@
+{
+  "name": "Carped · Inventario de herramientas",
+  "short_name": "Inventario",
+  "description": "Control de herramientas: quién las tiene, dónde están y su historial.",
+  "start_url": "/scan",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f8",
+  "theme_color": "#0b5ed7",
+  "lang": "es",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "Escanear herramienta", "url": "/scan" }]
+}

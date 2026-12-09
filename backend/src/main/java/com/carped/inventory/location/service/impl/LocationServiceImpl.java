@@ -104,17 +104,57 @@ public class LocationServiceImpl implements LocationService {
     }
 
     @Transactional(readOnly = true)
-    public List<LocationTypeResponse> types() {
-        return types.findByActiveTrueOrderByName().stream().map(t -> new LocationTypeResponse(t.getId(), t.getCode(), t.getName())).toList();
-    }
+    public List<LocationTypeResponse> types() { return types.findByActiveTrueOrderByName().stream().map(this::typeDto).toList(); }
+
+    @Transactional(readOnly = true)
+    public List<LocationTypeResponse> allTypes() { return types.findAllByOrderByName().stream().map(this::typeDto).toList(); }
 
     public LocationTypeResponse createType(LocationTypeRequest req) {
-        if (types.existsByCode(req.code())) throw new BusinessException("LOCATION_TYPE_EXISTS", "Ya existe un tipo con ese código");
+        String name = req.name().trim();
+        if (types.existsByNameIgnoreCase(name)) throw new BusinessException("LOCATION_TYPE_EXISTS", "Ya existe un tipo con ese nombre");
         LocationType t = new LocationType();
-        t.setCode(req.code()); t.setName(req.name().trim());
+        t.setCode(uniqueCode(name)); t.setName(name);
         types.save(t);
         audit.created("location_type", t.getId(), Map.of("code", t.getCode(), "name", t.getName()));
-        return new LocationTypeResponse(t.getId(), t.getCode(), t.getName());
+        return typeDto(t);
+    }
+
+    public LocationTypeResponse renameType(Long id, LocationTypeRequest req) {
+        LocationType t = types.findById(id).orElseThrow(() -> new NotFoundException("Tipo de ubicación no encontrado: " + id));
+        String name = req.name().trim();
+        if (types.existsByNameIgnoreCaseAndIdNot(name, id)) throw new BusinessException("LOCATION_TYPE_EXISTS", "Ya existe un tipo con ese nombre");
+        audit.updated("location_type", id, Map.of("name", t.getName()), Map.of("name", name));
+        t.setName(name);   // el código interno no cambia: otros datos pueden referirse a él
+        types.flush();
+        return typeDto(t);
+    }
+
+    /** Un tipo en uso no se desactiva: dejaría ubicaciones con un tipo que ya no se puede elegir. */
+    public LocationTypeResponse setTypeActive(Long id, boolean active) {
+        LocationType t = types.findById(id).orElseThrow(() -> new NotFoundException("Tipo de ubicación no encontrado: " + id));
+        if (!active && repo.countByTypeIdAndActiveTrue(id) > 0)
+            throw new BusinessException("LOCATION_TYPE_IN_USE", "Hay ubicaciones que usan este tipo: cámbieles el tipo o desactívelas primero");
+        if (t.isActive() != active) {
+            audit.updated("location_type", id, Map.of("active", t.isActive()), Map.of("active", active));
+            t.setActive(active);
+            types.flush();
+        }
+        return typeDto(t);
+    }
+
+    private LocationTypeResponse typeDto(LocationType t) {
+        return new LocationTypeResponse(t.getId(), t.getCode(), t.getName(), t.isActive(), repo.countByTypeIdAndActiveTrue(t.getId()));
+    }
+
+    /** "Estante metálico" -> ESTANTE_METALICO (con sufijo _2, _3… si ya existe). */
+    private String uniqueCode(String name) {
+        String base = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toUpperCase().replaceAll("[^A-Z0-9]+", "_").replaceAll("^_+|_+$", "");
+        if (base.length() < 2) base = "TIPO";
+        base = base.length() > 26 ? base.substring(0, 26) : base;
+        String code = base;
+        for (int i = 2; types.existsByCode(code); i++) code = base + "_" + i;
+        return code;
     }
 
     // ---- helpers ----

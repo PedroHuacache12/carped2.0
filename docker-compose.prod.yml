@@ -1,0 +1,55 @@
+# Despliegue de producción (un solo servidor). Uso:
+#   cp .env.prod.example .env.prod   # y complete los valores
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Con HTTPS automático (necesario para la cámara): agregue  --profile https  y defina DOMAIN en .env.prod.
+name: carped-inventario
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inventario
+      POSTGRES_USER: inventario
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventario -d inventario"]
+      interval: 10s
+      retries: 5
+    # sin "ports": la base solo es visible para el backend
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/inventario
+      DB_USER: inventario
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET (32+ caracteres)}
+      CORS_ORIGIN: ${PUBLIC_URL:?defina PUBLIC_URL}
+      PUBLIC_URL: ${PUBLIC_URL}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?defina ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD}
+    volumes: [files:/data/files]
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    ports: ["${WEB_PORT:-8080}:8080"]
+
+  caddy:                       # HTTPS automático (Let's Encrypt); solo con --profile https
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [web]
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to web:8080
+    volumes: [caddy:/data]
+
+volumes:
+  pgdata:
+  files:
+  caddy:

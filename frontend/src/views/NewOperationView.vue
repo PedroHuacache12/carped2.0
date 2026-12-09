@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
 import { flatten, type FlatLocation } from '../locations'
+import { WORK_MODULE } from '../features'
 import { can } from '../session'
-import type { Asset, Employee, LocationNode, Operation, Page } from '../types'
+import type { Asset, Employee, LocationNode, Operation, Page, WorkOrder } from '../types'
 
 type Kind = 'entrega' | 'devolucion' | 'transferencia' | 'traslado'
 const router = useRouter()
-const kind = ref<Kind>('entrega')
+const route = useRoute()
+const kinds: Kind[] = ['entrega', 'devolucion', 'transferencia', 'traslado']
+const kind = ref<Kind>(kinds.find(k => k === route.query.kind) ?? 'entrega')
 const employees = ref<Employee[]>([])
 const locations = ref<FlatLocation[]>([])
+const works = ref<WorkOrder[]>([])
 const picked = ref<Asset[]>([])
 const found = ref<Asset[]>([])
 const q = ref('')
@@ -18,7 +22,7 @@ const error = ref('')
 const failures = ref<{ assetCode: string; message: string }[]>([])
 const busy = ref(false)
 const f = reactive({
-  employeeId: null as number | null, toEmployeeId: null as number | null, locationId: null as number | null,
+  employeeId: null as number | null, workOrderId: null as number | null, toEmployeeId: null as number | null, locationId: null as number | null,
   workKind: 'PERMANENTE', noWorkReason: '', expectedReturnAt: '', confirmNow: true, reason: '', notes: '', inTransit: false, condition: '',
 })
 // Misma clave mientras el formulario no se envíe con éxito: un reintento o doble clic nunca duplica la operación.
@@ -28,6 +32,13 @@ const tabs: [Kind, string][] = [['entrega', 'Entrega'], ['devolucion', 'Devoluci
 onMounted(async () => {
   const [e, t] = await Promise.all([api.get<Page<Employee>>('/employees?status=ACTIVE&size=100'), api.get<LocationNode[]>('/locations/tree')])
   employees.value = e.items; locations.value = flatten(t)
+  // viene del escáner: ?assets=1,2,3 precarga las herramientas
+  const ids = String(route.query.assets ?? '').split(',').filter(Boolean)
+  picked.value = (await Promise.all(ids.map(i => api.get<Asset>('/assets/' + i).catch(() => null)))).filter((a): a is Asset => !!a)
+  if (WORK_MODULE && can('workorder:read')) {
+    const [a, b] = await Promise.all([api.get<Page<WorkOrder>>('/work-orders?status=IN_PROGRESS&size=100'), api.get<Page<WorkOrder>>('/work-orders?status=PLANNED&size=100')])
+    works.value = [...a.items, ...b.items]
+  }
 })
 
 let timer: ReturnType<typeof setTimeout>
@@ -54,7 +65,7 @@ async function enviar() {
     if (kind.value === 'entrega') {
       if (!f.employeeId) throw new Error('Elija al trabajador')
       op = await api.operate('/operations/deliveries', {
-        employeeId: f.employeeId, kind: f.workKind, noWorkReason: empty(f.noWorkReason), assetIds, destinationLocationId: f.locationId,
+        employeeId: f.employeeId, kind: f.workKind, workOrderId: f.workOrderId, noWorkReason: empty(f.noWorkReason), assetIds, destinationLocationId: f.locationId,
         expectedReturnAt: f.expectedReturnAt ? new Date(f.expectedReturnAt).toISOString() : null, confirmNow: f.confirmNow, notes: empty(f.notes),
       }, key)
     } else if (kind.value === 'devolucion') {
@@ -122,7 +133,10 @@ async function enviar() {
       <label>Tipo
         <select v-model="f.workKind"><option value="PERMANENTE">Permanente (asignada a la persona)</option><option value="TEMPORAL">Temporal (préstamo)</option></select>
       </label>
-      <label v-if="f.workKind === 'TEMPORAL'">Motivo / trabajo <input v-model="f.noWorkReason" placeholder="Obra, tienda o motivo del préstamo" /></label>
+      <label v-if="WORK_MODULE">Trabajo (opcional)
+        <select v-model="f.workOrderId"><option :value="null">— sin trabajo —</option><option v-for="w in works" :key="w.id" :value="w.id">{{ w.code }} · {{ w.name }} ({{ w.projectName }})</option></select>
+      </label>
+      <label v-if="f.workKind === 'TEMPORAL' && !f.workOrderId">Motivo del préstamo <input v-model="f.noWorkReason" placeholder="Obra, tienda o motivo del préstamo" /></label>
       <label>Devolución prevista <input type="datetime-local" v-model="f.expectedReturnAt" /></label>
       <label class="row"><input type="checkbox" v-model="f.confirmNow" /> Recibido conforme (registrado por el almacenero en nombre del trabajador)</label>
     </template>

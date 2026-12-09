@@ -39,6 +39,7 @@ public class UserServiceImpl implements UserService {
         AppUser u = new AppUser();
         u.setEmail(email);
         u.setPasswordHash(encoder.encode(req.password()));
+        u.setMustChangePassword(true);   // la contraseña que asigna el administrador es temporal
         u.setEmployeeId(req.employeeId());
         u.setRoles(resolve(req.roles()));
         users.save(u);
@@ -57,6 +58,7 @@ public class UserServiceImpl implements UserService {
         Map<String, Object> after = snapshot(u);
         if (req.password() != null && !req.password().isBlank()) {
             u.setPasswordHash(encoder.encode(req.password()));
+            u.setMustChangePassword(true);
             after.put("passwordChanged", true);
         }
         if (!req.active() || after.containsKey("passwordChanged")) refreshTokens.revokeAllOf(u.getId());   // cierra sesiones

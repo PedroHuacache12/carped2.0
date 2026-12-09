@@ -10,5 +10,8 @@ public interface LocationService {
     LocationNode move(Long id, LocationMoveRequest request);
     void deactivate(Long id);
     List<LocationTypeResponse> types();
+    List<LocationTypeResponse> allTypes();
     LocationTypeResponse createType(LocationTypeRequest request);
+    LocationTypeResponse renameType(Long id, LocationTypeRequest request);
+    LocationTypeResponse setTypeActive(Long id, boolean active);
 }

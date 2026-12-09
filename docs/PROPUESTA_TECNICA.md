@@ -708,5 +708,49 @@ Pendiente de Fase 1: escáner con la cámara (se hace en la Fase 5); almacenamie
 - Idempotencia: cabecera obligatoria `Idempotency-Key`; un reintento devuelve el comprobante original (`replayed: true`).
 - Reversiones: se registran como movimientos `REVERSION` (el historial nunca se edita) y solo si no hubo movimientos posteriores sobre la herramienta.
 - Comprobante PDF (`GET /operations/{id}/receipt`), listado de comprobantes y de custodias (con filtro de vencidas).
-- Limitación conocida: una devolución en estado DANADO deja la herramienta FUERA_DE_SERVICIO hasta que exista el flujo de evaluación (Fase 4).
+- Una devolución en estado DANADO deja la herramienta FUERA_DE_SERVICIO y (desde la Fase 4) abre un incidente para su evaluación.
 - Pruebas: 63 de integración pasando (14 nuevas de custodia). Frontend: Nueva operación, Comprobantes (detalle, PDF, confirmar, recibir, revertir) y En custodia.
+
+### Fase 3 — Obras y trabajos (completada)
+- Obras y trabajos con ciclo de vida validado (PLANNED → IN_PROGRESS → SUSPENDED/FINISHED/CANCELLED); una obra no se cierra con trabajos abiertos, un trabajo no inicia si su obra no está en curso, y no se cierra con herramientas sin devolver (al cerrarlo se cancelan sus solicitudes pendientes).
+- Equipo por trabajo. Si el trabajo tiene equipo, solo sus miembros reciben entregas contra él; un trabajo suspendido o cerrado no admite entregas.
+- Solicitudes de herramientas (una concreta o N de una categoría): SOLICITADO → APROBADO → ENTREGADO → DEVUELTO (o RECHAZADO/CANCELADO). **Lo requerido y lo asignado son tablas distintas** y se concilian automáticamente al entregar, devolver o revertir. Una entrega sin solicitud previa se permite (queda en la custodia).
+- Permisos nuevos: `project:read`, `workorder:read`, `workorder:request`, `workorder:approve` (el almacenero solicita/aprueba; crear obras y trabajos sigue siendo del administrador; el auditor solo lee).
+- Códigos legibles `OBR-0001` y `TRB-00001` generados por la BD. Migración V4.
+- Pruebas: 73 de integración pasando (10 nuevas). Frontend: Obras, Trabajos (detalle con equipo y solicitudes) y selector de trabajo en la entrega.
+
+### Fase 4 — Calidad, dashboard y reportes (completada)
+- **Incidentes** de daño o pérdida. El daño bloquea la herramienta (FUERA_DE_SERVICIO) y conserva al custodio; la pérdida cierra la custodia como PERDIDA (con comprobante de ajuste), conserva al último custodio y deja la ubicación en blanco. Un solo incidente abierto por herramienta.
+- **Evaluación obligatoria** (regla 15): el incidente solo se cierra con una inspección y una decisión: daño → apta / mantenimiento / baja; pérdida → hallazgo (con ubicación) / baja. Mantenimiento y baja exigen que la herramienta ya esté de vuelta en el almacén. Una devolución en estado DANADO abre su incidente automáticamente (y revertir esa devolución lo anula).
+- **Mantenimiento** preventivo o correctivo: una orden abierta por herramienta, la herramienta pasa a EN_MANTENIMIENTO (no se entrega), al finalizar vuelve operativa o queda fuera de servicio; cancelar restaura el estado previo. Costos registrados.
+- **Inspecciones** sueltas (una "no apta" bloquea la herramienta) y **baja** de herramientas, solo con el permiso `asset:retire` (administrador). Todo queda en el libro mayor y en la línea de tiempo.
+- **Dashboard**: estados, alertas (vencidas, entregas por confirmar, tránsito, incidentes, mantenimiento, solicitudes), actividad de 7 días, categorías y quién tiene más herramientas; todo calculado con consultas reales.
+- **Reportes** (9): inventario, custodias, vencidas, movimientos, daños y pérdidas, mantenimiento y costos, sin movimiento, en tránsito, pedido vs entregado por trabajo. Vista en pantalla y descarga **CSV** (abre en Excel; las celdas que empiezan con `=`, `+` o `@` se neutralizan contra inyección de fórmulas).
+- **Decisión pendiente:** se exporta CSV y no `.xlsx` ni PDF para no sumar una dependencia pesada; si el cliente lo exige se agrega Apache POI.
+- Permisos nuevos: `quality:read`, `asset:retire`. Migración V5.
+- Pruebas: 86 de integración pasando (13 nuevas). Frontend: Resumen (inicio), Calidad (incidentes y mantenimiento) y Reportes.
+
+### Fase 5 — Escáner QR con la cámara y app instalable (completada)
+- **Escáner** (`/scan`): lee el QR con la cámara trasera del celular (jsQR, funciona en Android e iOS), acumula varias herramientas en una lista y ofrece solo las acciones que corresponden a **todas** juntas (entregar / trasladar si están disponibles; devolver / transferir si están asignadas). La acción abre "Nueva operación" con las herramientas ya cargadas: escanear, escanear, "Entregar", elegir trabajador, listo. Alternativa sin cámara: escribir el código `HER-000123`.
+- **Verificado:** el PNG que imprime el backend se decodifica con ZXing y con jsQR (la misma librería que usa la app) y apunta a `/a/<uuid>`.
+- **PWA**: manifiesto, íconos, atajo "Escanear" y service worker que solo acelera la carga de la aplicación. No guarda datos ni llamadas a la API (D-3, sin offline): sin señal se muestra un aviso y no se puede operar.
+- **La cámara exige HTTPS** (o `localhost`). Para probar con un celular en desarrollo hace falta un túnel HTTPS o desplegar; es requisito del navegador, no de la aplicación.
+- **Riesgo operativo:** el QR contiene la URL pública completa. El escáner de la app extrae solo el identificador, así que sigue leyendo etiquetas viejas aunque cambie el dominio, pero un celular que las lea con la cámara nativa abriría el dominio impreso. Conviene fijar el dominio definitivo (`PUBLIC_URL`) **antes de imprimir las etiquetas reales**.
+- Pendiente: no se probó en un celular físico (requiere HTTPS); probar en iPhone y Android reales al desplegar.
+
+### Fase 7 — Endurecimiento y despliegue (preparado, sin desplegar)
+- **Acceso:** contraseña mínima de 10 caracteres; la inicial del administrador y las que asigna un administrador son **temporales** (la API solo permite cambiarla hasta hacerlo); cambio de contraseña que cierra las demás sesiones; límite de intentos de ingreso (429 con `Retry-After`); limpieza diaria de sesiones vencidas.
+- **Trazabilidad:** `X-Request-Id` en cada respuesta, en los logs y en `audit_log.request_id`.
+- **Cabeceras y errores:** CSP, HSTS, `nosniff`, sin rastros internos en errores; perfil `prod` sin valores por defecto (si falta un secreto, no arranca).
+- **Contenedores:** `backend/Dockerfile` y `frontend/Dockerfile` (usuarios sin privilegios, healthcheck), nginx con CSP y caché correcta, `docker-compose.prod.yml` (base sin puerto publicado, HTTPS opcional con Caddy).
+- **Copias:** `ops/backup.sh` y `ops/restore.sh`, **probados con un desastre simulado** (base destruida y archivos borrados → restaurados, la foto se descargó de nuevo).
+- **CI:** GitHub Actions corre las pruebas del backend y compila + audita el frontend.
+- **Verificado de punta a punta en local:** imágenes construidas, arranque en perfil `prod`, cambio de contraseña obligatorio, bloqueo tras 5 fallos, cabeceras, base inaccesible desde fuera.
+- Pruebas: 92 de integración pasando (5 nuevas). `npm audit`: 0 vulnerabilidades.
+- **No se desplegó nada.** Pendiente de decisión del cliente: hosting, dominio (define el QR), HTTPS, doble factor, Excel/PDF real. Ver `docs/OPERACIONES.md`.
+
+### Decisión posterior: obras y trabajos ocultos
+El cliente no gestionará obras ni trabajos por ahora. El backend y sus pruebas se conservan; en la interfaz quedan **ocultos** (menú, rutas, selector de trabajo en la entrega, tarjetas del resumen y el reporte "pedido vs entregado"). Se activan compilando el frontend con `VITE_ENABLE_WORK=true`. Sin trabajos, un préstamo temporal exige indicar el motivo.
+
+### Tipos de ubicación configurables desde la interfaz
+En *Ubicaciones* (permiso `settings:manage`) cada empresa crea, renombra, desactiva y reactiva sus propios tipos (altillo, patio, casillero…). El código interno se genera del nombre (`Estante metálico` → `ESTANTE_METALICO`) y no cambia al renombrar. Un tipo en uso por ubicaciones activas no se puede desactivar. Endpoints: `GET /location-types/all`, `POST /location-types`, `PUT /location-types/{id}`, `POST /location-types/{id}/deactivate|activate`.

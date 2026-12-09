@@ -4,3 +4,6 @@ frontend/dist/
 .idea/
 *.log
 data/
+.env.prod
+.env
+backups/

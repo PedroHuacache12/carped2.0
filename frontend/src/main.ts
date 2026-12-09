@@ -11,3 +11,6 @@ window.addEventListener('session-expired', () => {
 })
 
 createApp(App).use(router).mount('#app')
+
+// PWA: solo en producción (en desarrollo un service worker estorba al recargar).
+if ('serviceWorker' in navigator && import.meta.env.PROD) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'))

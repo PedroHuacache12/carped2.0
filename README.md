@@ -30,3 +30,13 @@ cd backend && ./mvnw test   # requiere Docker encendido (Testcontainers levanta 
 ```
 
 El prototipo anterior (v0) se conserva en la etiqueta git `prototipo-v0`.
+
+## Escáner QR y celular
+
+La cámara solo funciona en **HTTPS** (o `localhost`). Para probar desde un celular en desarrollo use un túnel HTTPS (p. ej. `cloudflared tunnel --url http://localhost:5173`) y arranque el backend con `PUBLIC_URL` y `CORS_ORIGIN` apuntando a esa dirección. La app es instalable (PWA) desde el menú del navegador; no funciona sin internet.
+
+**Antes de imprimir etiquetas reales** defina el dominio definitivo en `PUBLIC_URL`: el QR guarda esa URL.
+
+## Producción
+
+Ver [docs/OPERACIONES.md](docs/OPERACIONES.md): instalación con `docker-compose.prod.yml`, copias de seguridad (`ops/backup.sh`, `ops/restore.sh`), seguridad y monitoreo. La integración continua (`.github/workflows/ci.yml`) corre las pruebas y compila el frontend en cada push.

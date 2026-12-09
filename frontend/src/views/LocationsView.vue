@@ -18,6 +18,25 @@ type Dialog =
 const dialog = ref<Dialog | null>(null)
 
 const manage = can('location:manage')
+const admin = can('settings:manage')
+
+// --- Tipos de ubicación (cada empresa define los suyos) ---
+const allTypes = ref<LocationType[]>([])
+const typeName = ref('')
+const typeError = ref('')
+const editing = ref<{ id: number; name: string } | null>(null)
+
+async function loadTypes() {
+  if (!admin) return
+  try { allTypes.value = await api.get<LocationType[]>('/location-types/all') } catch (e) { typeError.value = errorMessage(e) }
+}
+async function typeAction(fn: () => Promise<unknown>) {
+  typeError.value = ''
+  try { await fn(); editing.value = null; typeName.value = ''; await Promise.all([load(), loadTypes()]) } catch (e) { typeError.value = errorMessage(e) }
+}
+const addType = () => typeAction(() => api.post('/location-types', { name: typeName.value }))
+const renameType = () => editing.value && typeAction(() => api.put(`/location-types/${editing.value!.id}`, { name: editing.value!.name }))
+const toggleType = (t: LocationType) => typeAction(() => api.post(`/location-types/${t.id}/${t.active ? 'deactivate' : 'activate'}`))
 
 async function load() {
   error.value = ''
@@ -25,7 +44,7 @@ async function load() {
     ;[tree.value, types.value] = await Promise.all([api.get<LocationNode[]>('/locations/tree'), api.get<LocationType[]>('/location-types')])
   } catch (e) { error.value = errorMessage(e) }
 }
-onMounted(load)
+onMounted(() => { load(); loadTypes() })
 
 const defaultType = () => types.value.find(t => t.code === 'ALMACEN')?.id ?? types.value[0]?.id ?? 0
 const open = (d: Dialog) => { formError.value = ''; dialog.value = d }
@@ -73,6 +92,30 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
       <LocationItem v-for="n in tree" :key="n.id" :node="n" :manage="manage" @add="addChild" @edit="edit" @move="move" @deactivate="deactivate" />
     </ul>
     <p v-if="!tree.length" class="muted">Todavía no hay ubicaciones. Empiece creando un almacén.</p>
+  </div>
+
+  <div v-if="admin" class="card" style="margin-top:1rem">
+    <h3 style="margin-top:0">Tipos de ubicación</h3>
+    <p class="muted">Los tipos describen la estructura real de su empresa (almacén, altillo, estante, casillero, patio…). Cree los que necesite; el sistema no asume niveles fijos.</p>
+    <p v-if="typeError" class="err">{{ typeError }}</p>
+    <ul style="list-style:none;padding:0;margin:0">
+      <li v-for="t in allTypes" :key="t.id" class="row" style="padding:.25rem 0;border-top:1px solid #eee">
+        <template v-if="editing?.id === t.id">
+          <input v-model="editing.name" maxlength="80" style="flex:1 1 auto" @keyup.enter="renameType" />
+          <button class="primary" @click="renameType">Guardar</button>
+          <button @click="editing = null">Cancelar</button>
+        </template>
+        <template v-else>
+          <span style="flex:1 1 auto" :class="{ muted: !t.active }">{{ t.name }} <small class="muted">· {{ t.usedBy }} en uso{{ t.active ? '' : ' · inactivo' }}</small></span>
+          <button @click="editing = { id: t.id, name: t.name }">Renombrar</button>
+          <button :disabled="t.active && !!t.usedBy" :title="t.active && t.usedBy ? 'Hay ubicaciones que usan este tipo' : ''" @click="toggleType(t)">{{ t.active ? 'Desactivar' : 'Reactivar' }}</button>
+        </template>
+      </li>
+    </ul>
+    <form class="row" style="margin-top:.6rem" @submit.prevent="addType">
+      <input v-model="typeName" required maxlength="80" placeholder="Nuevo tipo (ej. Altillo)" style="flex:1 1 auto" />
+      <button class="primary">+ Agregar tipo</button>
+    </form>
   </div>
 
   <Modal v-if="dialog?.kind === 'form'" :title="dialog.title" @close="dialog = null">

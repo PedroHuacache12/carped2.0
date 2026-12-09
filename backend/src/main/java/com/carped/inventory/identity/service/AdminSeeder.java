@@ -23,6 +23,7 @@ public class AdminSeeder implements ApplicationRunner {
     private final Environment env;
     @Value("${app.admin.email}") private String email;
     @Value("${app.admin.password}") private String password;
+    @Value("${app.admin.must-change-password:true}") private boolean mustChange;
 
     @Override @Transactional
     public void run(ApplicationArguments args) {
@@ -32,6 +33,7 @@ public class AdminSeeder implements ApplicationRunner {
         AppUser u = new AppUser();
         u.setEmail(email.toLowerCase());
         u.setPasswordHash(encoder.encode(password));
+        u.setMustChangePassword(mustChange);
         u.getRoles().add(roles.findByCode("ADMIN").orElseThrow());
         users.save(u);
     }

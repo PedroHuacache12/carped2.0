@@ -1,6 +1,7 @@
 package com.carped.inventory.location.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
-public record LocationTypeRequest(@NotBlank @Pattern(regexp = "[A-Z0-9_]{2,30}", message = "use MAYÚSCULAS, números o _") String code, @NotBlank String name) {}
+/** El código interno se genera a partir del nombre: nadie tiene que inventarlo. */
+public record LocationTypeRequest(@NotBlank @Size(max = 80) String name) {}

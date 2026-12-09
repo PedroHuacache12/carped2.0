@@ -2,6 +2,7 @@ package com.carped.inventory.common.audit;
 
 import com.carped.inventory.common.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,8 +46,8 @@ public class AuditService {
     }
 
     private void insert(String entityType, Long id, String action, Map<String, Object> diff) {
-        jdbc.update("INSERT INTO audit_log(entity_type, entity_id, action, changed_by, diff) VALUES (?, ?, ?, ?, ?::jsonb)",
-                entityType, id, action, actor(), json.writeValueAsString(diff));
+        jdbc.update("INSERT INTO audit_log(entity_type, entity_id, action, changed_by, diff, request_id) VALUES (?, ?, ?, ?, ?::jsonb, ?)",
+                entityType, id, action, actor(), json.writeValueAsString(diff), MDC.get("requestId"));
     }
 
     private Long actor() {
