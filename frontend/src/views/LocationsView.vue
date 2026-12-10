@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import PageHeader from '../components/PageHeader.vue'
 import { onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
@@ -51,7 +52,10 @@ const addType = async () => {
   if (created && dialog.value?.kind === 'form') dialog.value.typeId = created.id
 }
 const renameType = () => editing.value && typeAction(() => api.put(`/location-types/${editing.value!.id}`, { name: editing.value!.name }))
-const toggleType = (t: LocationType) => typeAction(() => api.post(`/location-types/${t.id}/${t.active ? 'deactivate' : 'activate'}`))
+const toggleType = async (t: LocationType) => {
+  if (t.active && !(await ask({ title: '¿Desactivar este tipo?', text: `“${t.name}” ya no se ofrecerá al crear ubicaciones. Las existentes no cambian.`, confirmText: 'Desactivar', danger: true }))) return
+  await typeAction(() => api.post(`/location-types/${t.id}/${t.active ? 'deactivate' : 'activate'}`))
+}
 
 async function load() {
   error.value = ''
@@ -86,7 +90,7 @@ async function submit() {
 }
 
 async function deactivate(n: LocationNode) {
-  if (!confirm(`¿Desactivar “${n.name}”? Debe estar vacía.`)) return
+  if (!(await ask({ title: '¿Desactivar la ubicación?', text: `“${n.name}” debe estar vacía. Ya no se podrá elegir como destino.`, confirmText: 'Desactivar', danger: true }))) return
   try { await api.post(`/locations/${n.id}/deactivate`); await load() } catch (e) { error.value = errorMessage(e) }
 }
 

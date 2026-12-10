@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
@@ -62,7 +63,7 @@ async function guardar() {
 
 async function cambiarEstado(e: Employee) {
   const status = e.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
-  if (status === 'INACTIVE' && !confirm(`¿Dar de baja a ${e.fullName}? Conservará su historial pero no podrá recibir herramientas.`)) return
+  if (status === 'INACTIVE' && !(await ask({ title: '¿Dar de baja al trabajador?', text: `${e.fullName} conservará su historial, pero ya no podrá recibir herramientas.`, confirmText: 'Dar de baja', danger: true }))) return
   try { await api.put(`/employees/${e.id}/status`, { status }); await load() } catch (er) { error.value = errorMessage(er) }
 }
 </script>

@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, errorMessage, saveTokens } from '../api'
-import { session } from '../session'
+import { logout, session } from '../session'
 import type { Me } from '../types'
 import AuthLayout from '../components/AuthLayout.vue'
 
@@ -12,6 +12,8 @@ const next = ref('')
 const again = ref('')
 const error = ref('')
 const busy = ref(false)
+
+const salir = async () => { await logout(); router.replace('/login') }
 
 async function submit() {
   error.value = ''
@@ -34,6 +36,7 @@ async function submit() {
       <p v-if="error" class="err" role="alert">{{ error }}</p>
       <button class="primary auth-submit" :disabled="busy">Guardar</button>
       <router-link v-if="!session.me?.mustChangePassword" to="/profile" class="auth-cancel">Cancelar</router-link>
+      <button v-else type="button" class="linkbtn auth-cancel" @click="salir">Cerrar sesión</button>
     </form>
   </AuthLayout>
 </template>

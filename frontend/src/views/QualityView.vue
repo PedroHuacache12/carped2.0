@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import Choice from '../components/Choice.vue'
 import { conditionOpts } from '../options'
 const INC_STATUS = [{ value: '', label: 'Todos' }, { value: 'ABIERTO', label: 'Abiertos' }, { value: 'CERRADO', label: 'Cerrados' }]
@@ -76,7 +77,9 @@ async function finish() {
   try { await api.post(`/maintenance/${finishOf.value!.id}/finish`, { operational: fin.operational, resultCondition: fin.operational ? fin.condition : null, cost: fin.cost, notes: fin.notes || null }); finishOf.value = null; await load() }
   catch (e) { formError.value = errorMessage(e) }
 }
-async function cancel(m: Maintenance) { try { await api.post(`/maintenance/${m.id}/cancel`); await load() } catch (e) { error.value = errorMessage(e) } }
+async function cancel(m: Maintenance) {
+  if (!(await ask({ title: '¿Cancelar la orden de mantenimiento?', text: 'La herramienta dejará de estar en mantenimiento por esta orden.', confirmText: 'Cancelar orden', cancelText: 'Volver', danger: true }))) return
+  try { await api.post(`/maintenance/${m.id}/cancel`); await load() } catch (e) { error.value = errorMessage(e) } }
 </script>
 
 <template>

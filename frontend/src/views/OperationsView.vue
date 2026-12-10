@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import Choice from '../components/Choice.vue'
 const TYPE_OPTS = [{ value: '', label: 'Todos los tipos' }, { value: 'ENTREGA', label: 'Entregas' }, { value: 'DEVOLUCION', label: 'Devoluciones' }, { value: 'TRANSFERENCIA_CUSTODIA', label: 'Transferencias de custodia' }, { value: 'TRASLADO', label: 'Traslados' }, { value: 'AJUSTE', label: 'Reversiones' }]
 const STATUS_OPTS = [{ value: '', label: 'Todos los estados' }, { value: 'CONFIRMADO', label: 'Confirmado' }, { value: 'PENDIENTE_CONFIRMACION', label: 'Pendiente' }, { value: 'ANULADO', label: 'Anulado' }]
@@ -38,10 +39,15 @@ async function act(path: string, body?: unknown, key?: string) {
     await load()
   } catch (e) { error.value = errorMessage(e) }
 }
-const confirmar = () => act(`/operations/${detail.value!.id}/confirm`)
-const recibir = () => act(`/operations/${detail.value!.id}/receive`)
-const revertir = () => {
+const confirmar = async () => {
+  if (await ask({ title: '¿Confirmar recibido conforme?', text: 'Quedará registrado que el trabajador recibió las herramientas.', confirmText: 'Confirmar' })) await act(`/operations/${detail.value!.id}/confirm`)
+}
+const recibir = async () => {
+  if (await ask({ title: '¿Confirmar la recepción?', text: 'Las herramientas pasarán a la ubicación de destino.', confirmText: 'Confirmar' })) await act(`/operations/${detail.value!.id}/receive`)
+}
+const revertir = async () => {
   if (!reason.value.trim()) { error.value = 'Indique el motivo de la reversión'; return }
+  if (!(await ask({ title: '¿Revertir este comprobante?', text: 'Las herramientas volverán al estado anterior. Esta acción queda en el historial y no se puede deshacer.', confirmText: 'Revertir', danger: true }))) return
   return act(`/operations/${detail.value!.id}/reverse`, { reason: reason.value.trim() }, crypto.randomUUID())
 }
 </script>

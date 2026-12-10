@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { computed, onMounted, ref } from 'vue'
@@ -47,7 +48,7 @@ async function upload(ev: Event) {
   input.value = ''
 }
 async function remove(a: Attachment) {
-  if (!confirm(`¿Quitar "${a.fileName}" de esta herramienta?`)) return
+  if (!(await ask({ title: '¿Quitar este archivo?', text: `“${a.fileName}” dejará de estar en esta herramienta.`, confirmText: 'Quitar', danger: true }))) return
   try { await api.del(`/attachments/${a.id}`); await load() } catch (e) { error.value = errorMessage(e) }
 }
 async function open(a: Attachment) { window.open(await blob(`/attachments/${a.id}/content`), '_blank') }

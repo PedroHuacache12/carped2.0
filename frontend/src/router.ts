@@ -7,7 +7,7 @@ export const router = createRouter({
   routes: [
     { path: '/login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
     { path: '/profile', component: () => import('./views/ProfileView.vue') },
-    { path: '/change-password', component: () => import('./views/ChangePasswordView.vue') },
+    { path: '/change-password', component: () => import('./views/ChangePasswordView.vue'), meta: { bare: true } },
     { path: '/', redirect: '/dashboard' },
     { path: '/dashboard', component: () => import('./views/DashboardView.vue'), meta: { perm: 'report:read' } },
     { path: '/quality', component: () => import('./views/QualityView.vue'), meta: { perm: 'quality:read' } },

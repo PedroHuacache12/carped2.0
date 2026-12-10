@@ -352,3 +352,9 @@ details.extra summary::-webkit-details-marker { display: none; }
 
 /* Escáner en celular: ocupa todo el espacio entre la cabecera y el pie, sin márgenes */
 @media (max-width: 900px) { main:has(.scanner) { position: relative; padding: 0; overflow: hidden; } }
+
+/* SweetAlert2 con la tipografía y el redondeo de la app */
+.hc-swal { font-family: inherit; border-radius: 18px; }
+.hc-swal .swal2-title { font-size: 1.2rem; }
+.hc-swal .swal2-html-container { font-size: .92rem; }
+.hc-swal .swal2-actions button { border-radius: 10px; font-weight: 600; }

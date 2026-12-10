@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import jsQR from 'jsqr'
@@ -110,7 +111,9 @@ async function add(text: string) {
   } catch (e) { say('err', errorMessage(e)) } finally { busy = false }
 }
 const addManual = async () => { const m = manual.value; manual.value = ''; if (m.trim()) await add(m) }
-const clearAll = () => { batch.value = [] }
+const clearAll = async () => {
+  if (await ask({ title: '¿Vaciar la lista?', text: `Se quitarán las ${batch.value.length} herramientas escaneadas.`, confirmText: 'Vaciar', danger: true })) batch.value = []
+}
 const remove = (id: number) => { batch.value = batch.value.filter(b => b.id !== id) }
 
 // Qué se puede hacer con TODA la lista a la vez (una operación = un comprobante)

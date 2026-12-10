@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import { onMounted, ref } from 'vue'
 import PageHeader from '../components/PageHeader.vue'
 import Modal from '../components/Modal.vue'
@@ -33,7 +34,7 @@ async function guardar() {
   } catch (e) { formError.value = errorMessage(e) }
 }
 async function borrar(r: Role) {
-  if (!confirm(`¿Eliminar el rol "${r.name}"?`)) return
+  if (!(await ask({ title: '¿Eliminar el rol?', text: `Se eliminará “${r.name}”. No se puede si hay usuarios que lo usan.`, confirmText: 'Eliminar', danger: true }))) return
   try { await api.del(`/roles/${r.id}`); await load() } catch (e) { error.value = errorMessage(e) }
 }
 </script>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from './confirm'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
@@ -12,7 +13,10 @@ const route = useRoute()
 const online = ref(navigator.onLine)
 window.addEventListener('online', () => (online.value = true))
 window.addEventListener('offline', () => (online.value = false))
-const salir = async () => { await logout(); router.push('/login') }
+const salir = async () => {
+  if (!(await ask({ title: '¿Cerrar sesión?', text: 'Tendrá que volver a ingresar con su usuario y contraseña.', confirmText: 'Cerrar sesión' }))) return
+  await logout(); router.push('/login')
+}
 
 const collapsed = ref(localStorage.getItem('side') === 'collapsed')
 watch(collapsed, v => localStorage.setItem('side', v ? 'collapsed' : 'open'))
@@ -30,7 +34,7 @@ const year = new Date().getFullYear()
 </script>
 
 <template>
-  <div v-if="session.me" class="shell" :class="{ open, collapsed }">
+  <div v-if="session.me && !route.meta.bare" class="shell" :class="{ open, collapsed }">
     <aside class="side">
       <div class="brand">
         <img class="logo" src="/logo/logo-carped-web.webp" alt="Carped" /><b class="lbl">{{ APP_NAME }}</b>

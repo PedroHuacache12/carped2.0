@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import Choice from '../components/Choice.vue'
 import { conditionOpts } from '../options'
 const WORK_KINDS = [{ value: 'PERMANENTE', label: 'Permanente (asignada a la persona)' }, { value: 'TEMPORAL', label: 'Temporal (préstamo)' }]
@@ -80,6 +81,16 @@ const remove = (id: number) => { picked.value = picked.value.filter(p => p.id !=
 async function enviar() {
   error.value = ''; failures.value = []
   if (!picked.value.length) { error.value = 'Agregue al menos una herramienta'; return }
+  // Primero lo que falta; solo cuando está completo se pide confirmar.
+  const missing = kind.value === 'entrega' && !f.employeeId ? 'Elija al trabajador'
+    : kind.value === 'devolucion' && !f.locationId ? 'Elija a dónde regresan las herramientas'
+    : kind.value === 'transferencia' && !f.toEmployeeId ? 'Elija quién recibe la custodia'
+    : kind.value === 'transferencia' && !f.reason.trim() ? 'Indique el motivo'
+    : kind.value === 'traslado' && !f.locationId ? 'Elija la ubicación de destino' : ''
+  if (missing) { error.value = missing; return }
+  const n = picked.value.length
+  const what = { entrega: 'la entrega', devolucion: 'la devolución', transferencia: 'la transferencia de custodia', traslado: 'el traslado' }[kind.value]
+  if (!(await ask({ title: `¿Registrar ${what}?`, text: `${n} herramienta${n === 1 ? '' : 's'} en un solo comprobante. Quedará en el historial.`, confirmText: 'Registrar' }))) return
   const assetIds = picked.value.map(a => a.id)
   const empty = (s: string) => (s.trim() === '' ? null : s.trim())
   busy.value = true

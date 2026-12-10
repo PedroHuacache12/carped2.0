@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ask } from '../confirm'
 import CategorySelect from '../components/CategorySelect.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
@@ -59,7 +60,7 @@ async function save() {
   } catch (e) { formError.value = errorMessage(e) }
 }
 async function deactivate(c: Category) {
-  if (!confirm(`¿Desactivar la categoría “${c.name}”?`)) return
+  if (!(await ask({ title: '¿Desactivar la categoría?', text: `“${c.name}” dejará de ofrecerse al registrar herramientas.`, confirmText: 'Desactivar', danger: true }))) return
   error.value = ''
   try { await api.post(`/asset-categories/${c.id}/deactivate`); await load() } catch (e) { error.value = errorMessage(e) }
 }
