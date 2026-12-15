@@ -1,48 +1,60 @@
-# Carped
+# HERRACONTROL
+
+**Sistema de gestión y trazabilidad de herramientas para el sector construcción.**
+
+Demo: https://frontend-ten-taupe-92.vercel.app (requiere una cuenta)
+
+## De qué trata
+
+En muchas constructoras las herramientas se controlan con Excel, cuadernos o WhatsApp. Cuando una se pierde, nadie sabe con certeza quién la tenía ni dónde estaba.
+
+HERRACONTROL es una plataforma web que identifica cada herramienta con un código propio y registra todo lo que le ocurre. En cualquier momento responde tres preguntas: **dónde está, quién es responsable y en qué estado se encuentra**.
+
+## Qué permite hacer
+
+- **Inventario:** ficha de cada herramienta con fotos, categoría, estado e historial completo.
+- **Etiquetas y escaneo:** impresión de etiquetas con QR, código de barras (Code 128) o Data Matrix, y lectura del QR con la cámara del celular.
+- **Custodia:** entregas, devoluciones y transferencias entre trabajadores, con comprobante en PDF.
+- **Ubicaciones:** almacenes, estantes, patios o cualquier estructura que defina la empresa, y traslados entre ellas.
+- **Calidad:** incidentes por daño o pérdida, inspecciones, mantenimiento y bajas.
+- **Reportes y alertas:** devoluciones vencidas, entregas por confirmar y reportes exportables a CSV.
+- **Usuarios y permisos:** roles de administrador, almacenero y auditor, además de roles personalizados.
+
+## Cómo funciona
+
+1. Se registra la herramienta y se imprime su etiqueta.
+2. Al entregarla, el almacenero la escanea y la asigna a un trabajador.
+3. El sistema genera el comprobante y guarda el movimiento.
+4. Al devolverla, se registra su estado y queda disponible otra vez.
+
+Los movimientos no se editan ni se borran: un error se corrige con una reversión, así que el historial siempre es confiable.
+
+## Estado actual
+
+El sistema lo usa el personal administrativo y necesita conexión a internet. El módulo de **obras y trabajos** está construido, pero viene oculto en la interfaz; se activa al compilar el frontend con `VITE_ENABLE_WORK=true`.
+
+## Tecnología
 
 | Carpeta | Contenido |
 |---|---|
-| `landing/` | Página web pública de Carped SAC (HTML estático) |
-| `backend/` | API del sistema de inventario: Spring Boot 4 · Java 21 · PostgreSQL |
-| `frontend/` | Interfaz del sistema de inventario: Vue 3 · Vite |
-| `docs/` | Propuesta técnica, decisiones y estado del sistema ([sección 22](docs/PROPUESTA_TECNICA.md#22-estado-actual-del-sistema-lo-que-hay-lo-que-está-oculto-y-por-qué)) |
+| `frontend/` | Aplicación web instalable: Vue 3, TypeScript, Vite |
+| `backend/` | API: Java 21, Spring Boot 4, PostgreSQL |
+| `landing/` | Página web de Constructora Carped S.A.C. |
+| `docs/` | [Propuesta técnica](docs/PROPUESTA_TECNICA.md), [despliegue](docs/DESPLIEGUE.md) y [operaciones](docs/OPERACIONES.md) |
 
-## Qué incluye y qué está oculto
+## Ejecutarlo en local
 
-Herramientas con QR, custodia (entregas, devoluciones, transferencias, traslados), calidad, reportes, ubicaciones configurables, personal y usuarios. **Obras y trabajos** están construidos pero **ocultos en la interfaz** porque el cliente no los usa por ahora; se activan compilando el frontend con `VITE_ENABLE_WORK=true`. No hay modo offline ni consumibles, y el control de EPP está pendiente de decisión. Detalle y motivos en la sección 22 de la propuesta técnica.
-
-## Desarrollo local
+Requiere Docker, Java 21 y Node.js. Cada bloque va en una terminal distinta, desde la raíz del repositorio.
 
 ```bash
-docker compose up -d                     # PostgreSQL en el puerto 5433
-cd backend && ./mvnw spring-boot:run     # API en :8080
-cd frontend && npm install && npm run dev  # UI en :5173
+docker compose up -d                          # PostgreSQL
+cd backend && ./mvnw spring-boot:run          # API en http://localhost:8080
 ```
-
-Variables útiles del backend: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ORIGIN`, `PUBLIC_URL` (base de la URL del QR), `STORAGE_PATH` (carpeta de fotos y PDF).
-
-Usuario inicial: `admin@carped.pe` / `cambiar123` (solo desarrollo; en producción definir
-`ADMIN_EMAIL`, `ADMIN_PASSWORD` y `JWT_SECRET` con el perfil `prod`).
-
-Si cambió el esquema y la base local quedó con migraciones antiguas, recrearla:
-`docker compose down -v && docker compose up -d`.
-
-## Pruebas
 
 ```bash
-cd backend && ./mvnw test   # requiere Docker encendido (Testcontainers levanta PostgreSQL)
+cd frontend && npm install && npm run dev     # Interfaz en http://localhost:5173
 ```
 
-El prototipo anterior (v0) se conserva en la etiqueta git `prototipo-v0`.
+Acceso inicial, solo para desarrollo: `admin@carped.pe` / `cambiar123`.
 
-## Escáner QR y celular
-
-La cámara solo funciona en **HTTPS** (o `localhost`). Para probar desde un celular en desarrollo use un túnel HTTPS (p. ej. `cloudflared tunnel --url http://localhost:5173`) y arranque el backend con `PUBLIC_URL` y `CORS_ORIGIN` apuntando a esa dirección. La app es instalable (PWA) desde el menú del navegador; no funciona sin internet.
-
-**Antes de imprimir etiquetas reales** defina el dominio definitivo en `PUBLIC_URL`: el QR guarda esa URL.
-
-## Producción
-
-**Nube (Railway + Vercel):** [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md): la base, la clave de sesiones y el administrador se crean solos; solo falta conectar las dos direcciones.
-
-Ver [docs/OPERACIONES.md](docs/OPERACIONES.md): instalación con `docker-compose.prod.yml`, copias de seguridad (`ops/backup.sh`, `ops/restore.sh`), seguridad y monitoreo. La integración continua (`.github/workflows/ci.yml`) corre las pruebas y compila el frontend en cada push.
+Pruebas del backend (con Docker encendido): `cd backend && ./mvnw test`
