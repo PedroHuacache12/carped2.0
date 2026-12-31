@@ -16,6 +16,13 @@ public class LocationController {
     @GetMapping("/locations/tree") @PreAuthorize("hasAuthority('location:read')")
     public List<LocationNode> tree() { return service.tree(); }
 
+    @GetMapping("/locations/{id}") @PreAuthorize("hasAuthority('location:read')")
+    public LocationDetail detail(@PathVariable Long id) { return service.detail(id); }
+
+    /** Lo leído en la etiqueta de un estante: el UUID del QR o su código corto (ALT1-E03). */
+    @GetMapping("/locations/lookup") @PreAuthorize("hasAuthority('location:read')")
+    public LocationDetail lookup(@RequestParam String code) { return service.lookup(code); }
+
     @PostMapping("/locations") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('location:manage')")
     public LocationNode create(@Valid @RequestBody LocationRequest req) { return service.create(req); }
 

@@ -42,7 +42,6 @@ public class UserServiceImpl implements UserService {
         u.setUsername(req.username() != null ? chosenUsername(req.username(), -1L) : freeUsername(baseUsername(req.firstName(), req.paternalSurname(), email)));
         u.setPasswordHash(encoder.encode(req.password()));
         u.setMustChangePassword(true);   // la contraseña que asigna el administrador es temporal
-        u.setEmployeeId(req.employeeId());
         u.setRoles(resolve(req.roles()));
         u.setExtraPermissions(resolveExtras(req.extraPermissions()));
         u.setDeniedPermissions(resolveExtras(req.deniedPermissions()));
@@ -59,7 +58,6 @@ public class UserServiceImpl implements UserService {
         Map<String, Object> before = snapshot(u);
         if (req.username() != null) u.setUsername(chosenUsername(req.username(), u.getId()));
         u.setActive(req.active());
-        u.setEmployeeId(req.employeeId());
         u.setRoles(resolve(req.roles()));
         u.setExtraPermissions(resolveExtras(req.extraPermissions()));
         u.setDeniedPermissions(resolveExtras(req.deniedPermissions()));
@@ -119,14 +117,14 @@ public class UserServiceImpl implements UserService {
     }
     private Map<String, Object> snapshot(AppUser u) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("email", u.getEmail()); m.put("username", u.getUsername()); m.put("fullName", u.fullName()); m.put("active", u.isActive()); m.put("employeeId", u.getEmployeeId());
+        m.put("email", u.getEmail()); m.put("username", u.getUsername()); m.put("fullName", u.fullName()); m.put("active", u.isActive());
         m.put("roles", u.getRoles().stream().map(Role::getCode).sorted().toList());
         m.put("extraPermissions", u.getExtraPermissions().stream().map(Permission::getCode).sorted().toList());
         m.put("deniedPermissions", u.getDeniedPermissions().stream().map(Permission::getCode).sorted().toList());
         return m;
     }
     private UserResponse dto(AppUser u) {
-        return new UserResponse(u.getId(), u.getEmail(), u.getUsername(), u.isActive(), u.getEmployeeId(), u.getRoles().stream().map(Role::getCode).sorted().toList(),
+        return new UserResponse(u.getId(), u.getEmail(), u.getUsername(), u.isActive(), u.getRoles().stream().map(Role::getCode).sorted().toList(),
                 u.fullName(), u.getFirstName(), u.getPaternalSurname(), u.getMaternalSurname(), u.getSex(), u.getDocumentType(), u.getDocumentNumber(), u.getPhone(), u.getAddress(),
                 u.getExtraPermissions().stream().map(Permission::getCode).sorted().toList(),
                 u.getDeniedPermissions().stream().map(Permission::getCode).sorted().toList());

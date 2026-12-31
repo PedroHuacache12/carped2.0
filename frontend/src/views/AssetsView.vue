@@ -11,6 +11,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, errorMessage } from '../api'
 import AssetForm from '../components/AssetForm.vue'
 import LabelPrint from '../components/LabelPrint.vue'
+import MoveDialog from '../components/MoveDialog.vue'
+import { STATUSES } from '../statuses'
 import { flatten, type FlatLocation } from '../locations'
 import { can } from '../session'
 import type { Asset, Category, Dashboard, LocationNode, Page } from '../types'
@@ -25,15 +27,18 @@ const error = ref('')
 const categories = ref<Category[]>([])
 const locations = ref<FlatLocation[]>([])
 const locFilter = computed<number | null>({ get: () => (f.locationId ? Number(f.locationId) : null), set: v => { f.locationId = v == null ? '' : String(v) } })
-const selected = ref<Set<number>>(new Set())
+// seleccionadas: se guardan completas para poder moverlas aunque se cambie de página
+const selected = ref<Map<number, Asset>>(new Map())
+const showMove = ref(false)
 const showForm = ref(false)
 const showLabels = ref(false)
 const counts = ref<Record<string, number> | null>(null)
 const totalAll = ref(0)
-const tabs = [{ v: '', l: 'Todas' }, { v: 'DISPONIBLE', l: 'Disponibles' }, { v: 'ASIGNADO', l: 'Asignadas' }, { v: 'EN_MANTENIMIENTO', l: 'Mantenimiento' }, { v: 'PERDIDO', l: 'Perdidas' }, { v: 'BAJA', l: 'De baja' }]
+const tabs = [{ v: '', l: 'Todas' }, ...STATUSES.map(x => ({ v: x.value as string, l: x.label }))]
 
 const f = reactive({
-  q: '', categoryId: '', status: '', page: 0,
+  q: '', categoryId: '', page: 0,
+  status: typeof route.query.status === 'string' ? route.query.status : '',
   locationId: typeof route.query.locationId === 'string' ? route.query.locationId : '',
 })
 
@@ -61,14 +66,17 @@ watch(() => [f.categoryId, f.locationId, f.status], () => { f.page = 0; load() }
 let timer: ReturnType<typeof setTimeout>
 watch(() => f.q, () => { clearTimeout(timer); timer = setTimeout(() => { f.page = 0; load() }, 250) })
 
-const toggle = (id: number) => { selected.value.has(id) ? selected.value.delete(id) : selected.value.add(id) }
-const toggleAll = (on: boolean) => { selected.value = on ? new Set(items.value.map(a => a.id)) : new Set() }
+const toggle = (a: Asset) => { selected.value.has(a.id) ? selected.value.delete(a.id) : selected.value.set(a.id, a) }
+const toggleAll = (on: boolean) => { selected.value = on ? new Map(items.value.map(a => [a.id, a])) : new Map() }
+const moved = () => { showMove.value = false; selected.value = new Map(); load() }
 const onSaved = (a: Asset) => { showForm.value = false; router.push(`/assets/${a.id}`) }
 </script>
 
 <template>
   <PageHeader title="Herramientas" :subtitle="`${total} registradas`">
+    <button v-if="selected.size && can('asset:write')" @click="showMove = true">Mover ({{ selected.size }})</button>
     <button v-if="selected.size" @click="showLabels = true">Imprimir etiquetas ({{ selected.size }})</button>
+    <button v-if="can('asset:write')" @click="router.push('/import')">Importar Excel</button>
     <button v-if="can('asset:write')" class="primary" @click="showForm = true">+ Nueva herramienta</button>
   </PageHeader>
 
@@ -85,7 +93,7 @@ const onSaved = (a: Asset) => { showForm.value = false; router.push(`/assets/${a
   <p v-if="error" class="err">{{ error }}</p>
 
   <div class="list">
-    <AssetCard v-for="a in items" :key="a.id" :asset="a" :selected="selected.has(a.id)" @toggle="toggle(a.id)" />
+    <AssetCard v-for="a in items" :key="a.id" :asset="a" :selected="selected.has(a.id)" @toggle="toggle(a)" />
     <div v-if="!items.length" class="card"><EmptyState text="No hay herramientas con esos filtros." /></div>
   </div>
 
@@ -95,6 +103,7 @@ const onSaved = (a: Asset) => { showForm.value = false; router.push(`/assets/${a
     <button :disabled="f.page + 1 >= totalPages" @click="f.page++; load()">Siguiente ›</button>
   </div>
 
-  <AssetForm v-if="showForm" @saved="onSaved" @close="showForm = false" />
-  <LabelPrint v-if="showLabels" :asset-ids="[...selected]" @close="showLabels = false" />
+  <AssetForm v-if="showForm" @saved="onSaved" @batch="showForm = false; load()" @close="showForm = false" />
+  <MoveDialog v-if="showMove" :assets="[...selected.values()]" @close="showMove = false" @moved="moved" />
+  <LabelPrint v-if="showLabels" :asset-ids="[...selected.keys()]" @close="showLabels = false" />
 </template>

@@ -13,16 +13,16 @@ defineProps<{ title: string; subtitle?: string }>()
       <section class="auth-hero">
         <span class="auth-kicker">Control de herramientas</span>
         <h1>Cada herramienta,<br /><em>siempre localizada.</em></h1>
-        <p>Sepa dónde está, quién la tiene y en qué estado: desde la entrega hasta la devolución.</p>
+        <p>Sepa qué herramientas tiene, en qué estante están y en qué estado, sin buscar en hojas de cálculo.</p>
 
         <div class="showcase" aria-hidden="true">
           <div class="sc-card sc-tool">
             <div class="sc-qr"><QrCode :size="44" :stroke-width="1.4" /></div>
-            <div class="sc-body"><small>HER-000123</small><b>Taladro percutor 13 mm</b><span class="sc-chip">En custodia · J. Pérez</span></div>
+            <div class="sc-body"><small>HER-000123</small><b>Taladro percutor 13 mm</b><span class="sc-chip">Altillo 1 › Estante 3</span></div>
           </div>
           <div class="sc-card sc-move">
             <span class="sc-ico"><ArrowLeftRight :size="18" /></span>
-            <div class="sc-body"><b>Entrega registrada</b><small>Almacén Central → Juan Pérez</small></div>
+            <div class="sc-body"><b>Movida</b><small>Patio → Altillo 1 › Estante 3</small></div>
             <span class="sc-time">09:14</span>
           </div>
           <div class="sc-label">

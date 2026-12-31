@@ -5,7 +5,7 @@ import java.util.Set;
 
 /** password es opcional: si viene, se restablece la contraseña y se cierran todas las sesiones.
  *  Los datos personales reemplazan a los guardados (null = vacío). */
-public record UserUpdateRequest(boolean active, @NotEmpty Set<String> roles, Long employeeId,
+public record UserUpdateRequest(boolean active, @NotEmpty Set<String> roles,
                                 @Size(min = 10, max = 72) String password,
                                 @Size(max = 80) String firstName, @Size(max = 60) String paternalSurname, @Size(max = 60) String maternalSurname,
                                 @Pattern(regexp = "[MF]") String sex, @Pattern(regexp = "DNI|CE|PASAPORTE|PTP|OTRO") String documentType, @Size(max = 20) String documentNumber,

@@ -47,11 +47,14 @@ public class LocationServiceImpl implements LocationService {
         Location l = new Location();
         l.setParentId(parent == null ? null : parent.getId());
         l.setTypeId(req.typeId());
-        l.setCode(blankToNull(req.code()));
+        String code = normalizeCode(req.code());
+        if (code != null) requireFreeCode(code, -1L);
+        l.setCode(code);
         l.setName(req.name().trim());
         l.setDepth(parent == null ? 0 : parent.getDepth() + 1);
         repo.saveAndFlush(l);
         l.setPath((parent == null ? "/" : parent.getPath()) + l.getId() + "/");
+        if (code == null) l.setCode(autoCode(l.getId()));
         repo.flush();
         audit.created("location", l.getId(), snapshot(l));
         return node(l);
@@ -61,7 +64,9 @@ public class LocationServiceImpl implements LocationService {
         Location l = activeLocation(id);
         requireActiveType(req.typeId());
         Map<String, Object> before = snapshot(l);
-        l.setTypeId(req.typeId()); l.setCode(blankToNull(req.code())); l.setName(req.name().trim());
+        String code = normalizeCode(req.code());
+        if (code != null) requireFreeCode(code, id);
+        l.setTypeId(req.typeId()); l.setCode(code == null ? autoCode(id) : code); l.setName(req.name().trim());
         repo.flush();
         audit.updated("location", id, before, snapshot(l));
         return node(l);
@@ -157,7 +162,49 @@ public class LocationServiceImpl implements LocationService {
         return code;
     }
 
+    @Transactional(readOnly = true)
+    public LocationDetail detail(Long id) { return details(List.of(id)).stream().findFirst().orElseThrow(() -> new NotFoundException("Ubicación no encontrada: " + id)); }
+
+    @Transactional(readOnly = true)
+    public LocationDetail lookup(String scanned) {
+        String s = scanned == null ? "" : scanned.trim();
+        Optional<Location> l;
+        try { l = repo.findByPublicId(java.util.UUID.fromString(s)); } catch (IllegalArgumentException notUuid) { l = repo.findByCodeIgnoreCase(s); }
+        return detail(l.filter(Location::isActive).orElseThrow(() -> new NotFoundException("No hay una ubicación con ese código")).getId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<LocationDetail> details(Collection<Long> ids) {
+        List<Location> list = repo.findAllById(ids);
+        Set<Long> ancestors = new HashSet<>();
+        list.forEach(l -> Arrays.stream(l.getPath().split("/")).filter(x -> !x.isEmpty()).forEach(x -> ancestors.add(Long.valueOf(x))));
+        Map<Long, String> names = new HashMap<>();
+        repo.findAllById(ancestors).forEach(a -> names.put(a.getId(), a.getName()));
+        Map<Long, String> typeNames = new HashMap<>();
+        types.findAll().forEach(t -> typeNames.put(t.getId(), t.getName()));
+        Map<Long, LocationDetail> byId = new HashMap<>();
+        for (Location l : list) {
+            String path = Arrays.stream(l.getPath().split("/")).filter(x -> !x.isEmpty()).map(x -> names.get(Long.valueOf(x))).filter(Objects::nonNull).collect(java.util.stream.Collectors.joining(" › "));
+            byId.put(l.getId(), new LocationDetail(l.getId(), l.getPublicId(), l.getCode(), l.getName(), typeNames.get(l.getTypeId()), l.getParentId(), path, repo.countAssetsInSubtree(l.getPath())));
+        }
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();   // en el orden pedido
+    }
+
     // ---- helpers ----
+    /** Códigos en mayúsculas y sin espacios: se leen igual en la etiqueta, en el lector de mano y al teclearlos. */
+    private static String normalizeCode(String code) {
+        String c = blankToNull(code);
+        return c == null ? null : c.toUpperCase().replaceAll("\\s+", "-");
+    }
+    private void requireFreeCode(String code, Long id) {
+        if (repo.existsByCodeIgnoreCaseAndIdNot(code, id)) throw new BusinessException("LOCATION_CODE_TAKEN", "Ya hay otra ubicación con el código " + code);
+    }
+    /** Sin código propio, cada ubicación recibe UBI-0001, UBI-0002…: así toda etiqueta tiene algo corto que leer o teclear. */
+    private String autoCode(Long id) {
+        String base = "UBI-%04d".formatted(id), code = base;
+        for (int i = 2; repo.existsByCodeIgnoreCaseAndIdNot(code, id); i++) code = base + "-" + i;
+        return code;
+    }
     private Location activeLocation(Long id) {
         Location l = repo.findById(id).orElseThrow(() -> new NotFoundException("Ubicación no encontrada: " + id));
         if (!l.isActive()) throw new BusinessException("LOCATION_INACTIVE", "La ubicación está desactivada");

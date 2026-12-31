@@ -20,13 +20,13 @@ export const clearTokens = () => { store.clear(); clearCache() }
 // ---------- Caché en memoria (se borra con F5, al cerrar sesión o al cambiar algo) ----------
 // - Catálogos (categorías, ubicaciones, roles…): casi no cambian, se reutilizan 5 minutos sin volver a llamar.
 // - Listados y fichas: api.swr() muestra al instante lo que ya se vio y solo vuelve a llamar si pasaron más de 60 s.
-// - Cualquier cambio hecho desde esta pantalla (guardar, entregar, borrar…) invalida lo afectado.
+// - Cualquier cambio hecho desde esta pantalla (guardar, mover, borrar…) invalida lo afectado.
 // - Imágenes de adjuntos y QR no cambian nunca: se descargan una sola vez por sesión.
 interface Entry { at: number; data: unknown }
 const cache = new Map<string, Entry>()
 const inflight = new Map<string, Promise<unknown>>()
 const blobs = new Map<string, Promise<string>>()
-const CATALOG_SEGS = ['asset-categories', 'locations', 'location-types', 'roles', 'permissions', 'label-templates', 'employees', 'users']
+const CATALOG_SEGS = ['asset-categories', 'locations', 'location-types', 'roles', 'permissions', 'label-templates', 'users']
 const TTL_CATALOG = Infinity // sin caducidad: solo F5, login/logout o un cambio propio la renuevan
 const TTL_FRESH = Infinity
 const IMMUTABLE_BLOB = /^\/(attachments\/\d+\/content|assets\/\d+\/qr\.png)/
@@ -69,7 +69,8 @@ function refreshTokens(): Promise<boolean> {
 
 async function send(method: string, path: string, body?: BodyInit | null, json = true, retry = true, extra: Record<string, string> = {}): Promise<Response> {
   const headers: Record<string, string> = { ...extra }
-  if (store.access) headers.Authorization = `Bearer ${store.access}`
+  // Ingresar y renovar no llevan token: uno vencido o de otra base (p. ej. tras reiniciarla) haría que el servidor rechace la petición con 401.
+  if (store.access && path !== '/auth/login' && path !== '/auth/refresh') headers.Authorization = `Bearer ${store.access}`
   if (json && body) headers['Content-Type'] = 'application/json'
   const res = await fetch(`${BASE}/api/v1${path}`, { method, headers, body })
   if (res.status === 401 && retry && !path.startsWith('/auth/') && await refreshTokens()) return send(method, path, body, json, false, extra)
@@ -113,7 +114,7 @@ export const api = {
   },
   clearCache,
   post: <T>(path: string, body?: unknown) => send('POST', path, body === undefined ? undefined : JSON.stringify(body)).then(changed(path)).then(r => parse<T>(r)),
-  /** Operaciones de custodia: la clave de idempotencia evita duplicados si se reintenta o se hace doble clic. */
+  /** POST con clave de idempotencia: un reintento o doble clic no duplica la operación. */
   operate: <T>(path: string, body: unknown, key: string) => send('POST', path, JSON.stringify(body ?? {}), true, true, { 'Idempotency-Key': key }).then(changed(path)).then(r => parse<T>(r)),
   put: <T>(path: string, body: unknown) => send('PUT', path, JSON.stringify(body)).then(changed(path)).then(r => parse<T>(r)),
   del: (path: string) => send('DELETE', path).then(changed(path)).then(r => parse<null>(r)),

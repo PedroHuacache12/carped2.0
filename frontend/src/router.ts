@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { WORK_MODULE } from './features'
 import { can, loadSession, session } from './session'
 
 export const router = createRouter({
@@ -8,9 +7,10 @@ export const router = createRouter({
     { path: '/login', component: () => import('./views/LoginView.vue'), meta: { public: true } },
     { path: '/profile', component: () => import('./views/ProfileView.vue') },
     { path: '/change-password', component: () => import('./views/ChangePasswordView.vue'), meta: { bare: true } },
-    { path: '/', redirect: '/dashboard' },
+    { path: '/', component: () => import('./views/HomeView.vue'), meta: { perm: 'asset:read' } },
     { path: '/dashboard', component: () => import('./views/DashboardView.vue'), meta: { perm: 'report:read' } },
-    { path: '/quality', component: () => import('./views/QualityView.vue'), meta: { perm: 'quality:read' } },
+    { path: '/counts', component: () => import('./views/CountsView.vue'), meta: { perm: 'asset:read' } },
+    { path: '/counts/:id', component: () => import('./views/CountView.vue'), meta: { perm: 'asset:read' } },
     { path: '/reports', component: () => import('./views/ReportsView.vue'), meta: { perm: 'report:read' } },
     { path: '/assets', component: () => import('./views/AssetsView.vue'), meta: { perm: 'asset:read' } },
     { path: '/assets/:id', component: () => import('./views/AssetDetailView.vue'), meta: { perm: 'asset:read' } },
@@ -18,15 +18,10 @@ export const router = createRouter({
     { path: '/scan', component: () => import('./views/ScannerView.vue'), meta: { perm: 'asset:read' } },
     { path: '/a/:publicId', component: () => import('./views/ScanView.vue'), meta: { perm: 'asset:read' } },
     { path: '/locations', component: () => import('./views/LocationsView.vue'), meta: { perm: 'location:read' } },
-    { path: '/employees', component: () => import('./views/EmployeesView.vue'), meta: { perm: 'employee:read' } },
-    { path: '/operations', component: () => import('./views/OperationsView.vue'), meta: { perm: 'movement:read' } },
-    { path: '/operations/new', component: () => import('./views/NewOperationView.vue'), meta: { perm: 'custody:deliver' } },
-    { path: '/custodies', component: () => import('./views/CustodiesView.vue'), meta: { perm: 'movement:read' } },
-    ...(WORK_MODULE ? [
-      { path: '/projects', component: () => import('./views/ProjectsView.vue'), meta: { perm: 'project:read' } },
-      { path: '/work-orders', component: () => import('./views/WorkOrdersView.vue'), meta: { perm: 'workorder:read' } },
-    ] : []),
+    { path: '/locations/:id', component: () => import('./views/LocationDetailView.vue'), meta: { perm: 'location:read' } },
+    { path: '/l/:publicId', component: () => import('./views/ScanView.vue'), meta: { perm: 'location:read' } },
     { path: '/categories', component: () => import('./views/CategoriesView.vue'), meta: { perm: 'asset:read' } },
+    { path: '/import', component: () => import('./views/ImportView.vue'), meta: { perm: 'asset:write' } },
     { path: '/roles', component: () => import('./views/RolesView.vue'), meta: { perm: 'role:manage' } },
     { path: '/users', component: () => import('./views/UsersView.vue'), meta: { perm: 'user:manage' } },
     { path: '/:pathMatch(.*)*', redirect: '/assets' },

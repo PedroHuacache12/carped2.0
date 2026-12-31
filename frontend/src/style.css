@@ -49,7 +49,7 @@ button.link { border: 0; background: none; color: var(--c); padding: 0; text-ali
 input, select, textarea { font: inherit; padding: .55rem .7rem; border: 1px solid var(--bd); border-radius: 8px; width: 100%; background: var(--surface); color: var(--text); }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--c-soft); border-color: var(--c); }
 input[type=checkbox] { width: auto; accent-color: var(--c); }
-label { display: grid; gap: .3rem; font-size: .85rem; color: #3b4658; font-weight: 500; }
+label { display: grid; gap: .3rem; align-content: start; font-size: .85rem; color: #3b4658; font-weight: 500; }
 .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .row > * { flex: 0 0 auto; } .row > input, .row > select { flex: 1 1 170px; width: auto; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }

@@ -10,6 +10,11 @@ public interface AssetService {
     AssetResponse get(Long id);
     AssetResponse getByPublicId(UUID publicId);
     AssetResponse create(AssetRequest request);
+    /** Crea N unidades iguales en una sola transacción (todo o nada). */
+    List<AssetResponse> createBatch(BatchRequest request);
     AssetResponse update(Long id, AssetRequest request);
+    /** Mueve varias herramientas a una ubicación: todo o nada, un movimiento por herramienta. */
+    List<AssetResponse> move(MoveRequest request);
+    AssetResponse changeStatus(Long id, StatusRequest request);
     List<TimelineEntry> timeline(Long id);
 }

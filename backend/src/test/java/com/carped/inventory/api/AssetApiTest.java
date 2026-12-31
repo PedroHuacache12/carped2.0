@@ -18,9 +18,9 @@ class AssetApiTest extends ApiTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.matchesPattern("HER-\\d{6}")))
                 .andExpect(jsonPath("$.publicId").exists())
-                .andExpect(jsonPath("$.operationalStatus").value("DISPONIBLE"))
+                .andExpect(jsonPath("$.status").value("DISPONIBLE"))
                 .andExpect(jsonPath("$.locationPath").value(org.hamcrest.Matchers.endsWith("Altillo")))
-                .andExpect(jsonPath("$.custodianName").doesNotExist());
+                .andExpect(jsonPath("$.locationName").value("Altillo"));
         long id = id(r);
 
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM asset_movement WHERE asset_id=? AND type='REGISTRO' AND to_location_id=?", Integer.class, id, altillo));
@@ -37,38 +37,77 @@ class AssetApiTest extends ApiTest {
         long loc1 = newLocation(t, null, "ALMACEN", "L1-" + uid()), loc2 = newLocation(t, null, "ALMACEN", "L2-" + uid());
         long id = newAsset(t, cat, loc1, "Sierra");
 
-        put(t, "/api/v1/assets/" + id, "{\"name\":\"Sierra circular\",\"categoryId\":%d,\"locationId\":%d,\"physicalCondition\":\"REGULAR\"}".formatted(cat, loc2)).andExpect(status().isOk());
+        put(t, "/api/v1/assets/" + id, "{\"name\":\"Sierra circular\",\"categoryId\":%d,\"locationId\":%d,\"brand\":\"Makita\"}".formatted(cat, loc2)).andExpect(status().isOk());
 
         assertEquals(loc1, jdbc.queryForObject("SELECT current_location_id FROM asset WHERE id=?", Long.class, id));   // regla 12
         String diff = jdbc.queryForObject("SELECT diff::text FROM audit_log WHERE entity_type='asset' AND entity_id=? AND action='UPDATE'", String.class, id);
-        assertTrue(diff.contains("Sierra circular") && diff.contains("REGULAR"), diff);
+        assertTrue(diff.contains("Sierra circular") && diff.contains("Makita"), diff);
         assertFalse(diff.contains("serialNumber"), "solo deben figurar los campos que cambiaron: " + diff);
     }
 
-    @Test void searchByTextCategoryLocationSubtreeAndComputedStatus() throws Exception {
+    @Test void searchByTextCategoryLocationSubtreeAndStatusHidesRetiredByDefault() throws Exception {
         String t = adminToken(), s = "Zx" + uid();
-        long cat = newCategory(t), emp = newEmployee(t, "Carlos");
+        long cat = newCategory(t);
         long alm = newLocation(t, null, "ALMACEN", "Alm-" + uid());
         long est = newLocation(t, alm, "ESTANTE", "E1");
-        long free = newAsset(t, cat, est, s + " libre");
-        long taken = newAsset(t, cat, est, s + " asignado");
-        openCustody(taken, emp);
+        long ok = newAsset(t, cat, est, s + " buena");
+        long broken = newAsset(t, cat, est, s + " rota");
+        long old = newAsset(t, cat, est, s + " vieja");
+        post(t, "/api/v1/assets/" + broken + "/status", "{\"status\":\"EN_REPARACION\"}").andExpect(status().isOk());
+        post(t, "/api/v1/assets/" + old + "/status", "{\"status\":\"BAJA\"}").andExpect(status().isOk());
 
-        get(t, "/api/v1/assets?q=" + s).andExpect(jsonPath("$.total").value(2));
-        get(t, "/api/v1/assets?q=" + s + "&status=DISPONIBLE").andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(free));
-        get(t, "/api/v1/assets?q=" + s + "&status=ASIGNADO").andExpect(jsonPath("$.items[0].id").value(taken))
-                .andExpect(jsonPath("$.items[0].custodianName").value("Carlos")).andExpect(jsonPath("$.items[0].operationalStatus").value("ASIGNADO"));
+        get(t, "/api/v1/assets?q=" + s).andExpect(jsonPath("$.total").value(2));                    // la de baja no aparece por defecto
+        get(t, "/api/v1/assets?q=" + s + "&status=BAJA").andExpect(jsonPath("$.items[0].id").value(old));
+        get(t, "/api/v1/assets?q=" + s + "&status=DISPONIBLE").andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(ok));
         get(t, "/api/v1/assets?q=" + s + "&locationId=" + alm).andExpect(jsonPath("$.total").value(2));     // subárbol
         get(t, "/api/v1/assets?q=" + s + "&categoryId=" + cat).andExpect(jsonPath("$.total").value(2));
         get(t, "/api/v1/assets?q=" + s + "&categoryId=" + (cat + 9999)).andExpect(jsonPath("$.total").value(0));
     }
 
-    @Test void aLostAssetNeverShowsAsAvailable() throws Exception {
+    @Test void movingSeveralToolsRecordsOneMovementEachAndSkipsTheOnesAlreadyThere() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        long alm = newLocation(t, null, "ALMACEN", "Alm-" + uid());
+        long e1 = newLocation(t, alm, "ESTANTE", "E1"), e2 = newLocation(t, alm, "ESTANTE", "E2");
+        long a = newAsset(t, cat, e1, "Taladro"), b = newAsset(t, cat, null, "Amoladora"), c = newAsset(t, cat, e2, "Sierra");
+
+        post(t, "/api/v1/assets/move", "{\"assetIds\":[%d,%d,%d],\"toLocationId\":%d,\"notes\":\"reorden\"}".formatted(a, b, c, e2))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[*].locationId").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is((int) e2))));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM asset_movement WHERE asset_id=? AND type='MOVIMIENTO' AND from_location_id=? AND to_location_id=? AND notes='reorden'", Integer.class, a, e1, e2));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM asset_movement WHERE asset_id=? AND type='MOVIMIENTO' AND from_location_id IS NULL", Integer.class, b));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM asset_movement WHERE asset_id=? AND type='MOVIMIENTO'", Integer.class, c));   // ya estaba en E2
+        get(t, "/api/v1/assets/" + a + "/timeline").andExpect(jsonPath("$[?(@.type=='MOVIMIENTO' && @.fromLocation=='E1' && @.toLocation=='E2')]").exists());
+    }
+
+    @Test void moveIsAllOrNothingAndRejectsRetiredToolsAndInactiveLocations() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        long from = newLocation(t, null, "ALMACEN", "A-" + uid()), to = newLocation(t, null, "ALMACEN", "B-" + uid());
+        long a = newAsset(t, cat, from, "Buena"), retired = newAsset(t, cat, from, "Retirada");
+        post(t, "/api/v1/assets/" + retired + "/status", "{\"status\":\"BAJA\"}").andExpect(status().isOk());
+
+        post(t, "/api/v1/assets/move", "{\"assetIds\":[%d,%d],\"toLocationId\":%d}".formatted(a, retired, to))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.failures[0].code").value("ASSET_RETIRED"));
+        assertEquals(from, jdbc.queryForObject("SELECT current_location_id FROM asset WHERE id=?", Long.class, a));   // no se movió ninguna
+        post(t, "/api/v1/assets/move", "{\"assetIds\":[%d],\"toLocationId\":%d}".formatted(a, 999999999)).andExpect(status().isUnprocessableEntity());
+        post(t, "/api/v1/assets/move", "{\"assetIds\":[999999999],\"toLocationId\":%d}".formatted(to)).andExpect(status().isNotFound());
+        post(tokenFor("AUDITOR"), "/api/v1/assets/move", "{\"assetIds\":[%d],\"toLocationId\":%d}".formatted(a, to)).andExpect(status().isForbidden());
+    }
+
+    @Test void statusChangesAreRecordedWithNoteAndRetiredCanBeReactivated() throws Exception {
         String t = adminToken();
         long id = newAsset(t, newCategory(t), null, "Nivel láser " + uid());
-        jdbc.update("UPDATE asset SET lifecycle_status='PERDIDO' WHERE id=?", id);
-        get(t, "/api/v1/assets/" + id).andExpect(jsonPath("$.operationalStatus").value("PERDIDO"));
-        get(t, "/api/v1/assets?status=DISPONIBLE&q=Nivel").andExpect(jsonPath("$.items[?(@.id==" + id + ")]").isEmpty());
+        post(t, "/api/v1/assets/" + id + "/status", "{\"status\":\"PERDIDA\",\"notes\":\"no aparece en el conteo\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PERDIDA"));
+        post(t, "/api/v1/assets/" + id + "/status", "{\"status\":\"PERDIDA\"}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("SAME_STATUS"));
+        post(t, "/api/v1/assets/" + id + "/status", "{\"status\":\"INVENTADO\"}").andExpect(status().isBadRequest());
+        post(t, "/api/v1/assets/" + id + "/status", "{\"status\":\"BAJA\"}").andExpect(status().isOk());
+        post(t, "/api/v1/assets/" + id + "/status", "{\"status\":\"DISPONIBLE\",\"notes\":\"apareció\"}").andExpect(status().isOk());
+        get(t, "/api/v1/assets/" + id + "/timeline")
+                .andExpect(jsonPath("$[?(@.type=='CAMBIO_ESTADO' && @.statusBefore=='DISPONIBLE' && @.statusAfter=='PERDIDA' && @.notes=='no aparece en el conteo')]").exists())
+;
+        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM asset_movement WHERE asset_id=? AND type='CAMBIO_ESTADO'", Integer.class, id));
     }
 
     @Test void publicIdResolvesTheAssetAndQrIsAPngPointingToIt() throws Exception {
@@ -129,7 +168,7 @@ class AssetApiTest extends ApiTest {
         String t = adminToken();
         long cat = newCategory(t);
         long id = newAsset(t, cat, null, "Vieja");
-        jdbc.update("UPDATE asset SET lifecycle_status='BAJA' WHERE id=?", id);
+        post(t, "/api/v1/assets/" + id + "/status", "{\"status\":\"BAJA\"}").andExpect(status().isOk());
         put(t, "/api/v1/assets/" + id, "{\"name\":\"Nueva\",\"categoryId\":" + cat + "}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ASSET_RETIRED"));
 
         long unused = newCategory(t);
@@ -189,5 +228,32 @@ class AssetApiTest extends ApiTest {
         get(t, "/api/v1/assets?size=100&categoryId=" + abuelo).andExpect(jsonPath("$.items[?(@.id==" + asset + ")]").isNotEmpty());   // dos niveles abajo
         get(t, "/api/v1/assets?size=100&categoryId=" + padre).andExpect(jsonPath("$.items[?(@.id==" + asset + ")]").isNotEmpty());
         get(t, "/api/v1/assets?size=100&categoryId=" + newCategory(t)).andExpect(jsonPath("$.items[?(@.id==" + asset + ")]").isEmpty());
+    }
+
+    @Test void batchCreatesNIdenticalToolsEachWithItsOwnCodeAndRegistro() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t), loc = newLocation(t, null, "ALMACEN", "Alm-" + uid());
+        var r = post(t, "/api/v1/assets/batch", "{\"asset\":{\"name\":\"Martillo\",\"categoryId\":%d,\"locationId\":%d},\"quantity\":3}".formatted(cat, loc))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[*].locationId").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is((int) loc))));
+        java.util.List<String> codes = read(r, "$[*].code");
+        assertEquals(3, new java.util.HashSet<>(codes).size(), codes.toString());
+        java.util.List<Integer> ids = read(r, "$[*].id");
+        for (Integer id : ids)
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM asset_movement WHERE asset_id=? AND type='REGISTRO' AND to_location_id=?", Integer.class, id.longValue(), loc));
+    }
+
+    @Test void batchValidatesQuantitySerialAndPermission() throws Exception {
+        String t = adminToken();
+        long cat = newCategory(t);
+        String body = "{\"asset\":{\"name\":\"Llave\",\"categoryId\":%d%s},\"quantity\":%d}";
+        post(t, "/api/v1/assets/batch", body.formatted(cat, "", 0)).andExpect(status().isBadRequest());
+        post(t, "/api/v1/assets/batch", body.formatted(cat, "", 101)).andExpect(status().isBadRequest());
+        String serial = "S-" + uid();
+        post(t, "/api/v1/assets/batch", body.formatted(cat, ",\"serialNumber\":\"" + serial + "\"", 2))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("SERIAL_WITH_QUANTITY"));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM asset WHERE serial_number=?", Integer.class, serial));
+        post(t, "/api/v1/assets/batch", body.formatted(cat, ",\"serialNumber\":\"" + serial + "\"", 1)).andExpect(status().isCreated());
+        post(tokenFor("AUDITOR"), "/api/v1/assets/batch", body.formatted(cat, "", 2)).andExpect(status().isForbidden());
     }
 }

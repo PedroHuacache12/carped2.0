@@ -17,7 +17,7 @@ const props = defineProps<{
   placeholder?: string
   emptyLabel?: string        // si existe, ofrece una opción "ninguno" arriba
   label?: string             // texto de respaldo para el valor actual cuando aún no está cargado
-  createText?: string        // ej. "Registrar trabajador"
+  createText?: string        // ej. "Registrar ubicación"
   disabled?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [v: number | null]; create: [q: string] }>()

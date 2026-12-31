@@ -24,17 +24,20 @@ public class QrServiceImpl implements QrService {
     public QrServiceImpl(@Value("${app.public-url}") String baseUrl) { this.baseUrl = baseUrl.replaceAll("/+$", ""); }
 
     public String urlFor(UUID publicId) { return baseUrl + "/a/" + publicId; }
+    public String locationUrl(UUID publicId) { return baseUrl + "/l/" + publicId; }
+    public BitMatrix matrix(UUID publicId) { return matrix(urlFor(publicId)); }
+    public byte[] png(UUID publicId, int sizePx) { return png(urlFor(publicId), sizePx); }
 
     /** Corrección de errores M: tolera suciedad y desgaste propios de una obra. Sin margen: el margen lo dibuja quien imprime. */
-    public BitMatrix matrix(UUID publicId) {
+    public BitMatrix matrix(String text) {
         try {
-            return new QRCodeWriter().encode(urlFor(publicId), BarcodeFormat.QR_CODE, 0, 0,
+            return new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0,
                     Map.of(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M, EncodeHintType.MARGIN, 0));
         } catch (WriterException e) { throw new IllegalStateException(e); }
     }
 
-    public byte[] png(UUID publicId, int sizePx) {
-        BitMatrix m = matrix(publicId);
+    public byte[] png(String text, int sizePx) {
+        BitMatrix m = matrix(text);
         int quiet = 2, n = m.getWidth() + 2 * quiet;
         int scale = Math.max(1, sizePx / n), px = n * scale;
         BufferedImage img = new BufferedImage(px, px, BufferedImage.TYPE_BYTE_BINARY);

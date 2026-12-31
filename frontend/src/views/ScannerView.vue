@@ -2,104 +2,51 @@
 import { ask } from '../confirm'
 import PageHeader from '../components/PageHeader.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import jsQR from 'jsqr'
+import MoveDialog from '../components/MoveDialog.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Camera, CameraOff, Flashlight, FlashlightOff, Keyboard, ListChecks, ScanLine, Trash2, X } from 'lucide-vue-next'
-import { useRouter } from 'vue-router'
+import { useScanner } from '../useScanner'
+import { Camera, CameraOff, Flashlight, FlashlightOff, Keyboard, ListChecks, MapPin, ScanLine, Trash2, X } from 'lucide-vue-next'
+import { useRoute } from 'vue-router'
 import { api, errorMessage } from '../api'
 import { parseScan } from '../qr'
 import { can } from '../session'
-import type { Asset, Page } from '../types'
+import type { Asset, LocationDetail, Page } from '../types'
 
-const router = useRouter()
-const video = ref<HTMLVideoElement | null>(null)
 const batch = ref<Asset[]>([])
+// Destino: al escanear la etiqueta de un estante, lo escaneado se mueve ahí con un toque (sin elegir de una lista).
+const target = ref<LocationDetail | null>(null)
+const route = useRoute()
 const manual = ref('')
-const error = ref('')                 // problema con la cámara (permiso, HTTPS…)
 const notice = ref<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null)   // resultado del último escaneo
-const cameraOn = ref(false), starting = ref(false)
 // En celular hay dos pantallas: Escáner y Lista de escaneadas (en pantalla ancha se ven juntas).
 const view = ref<'scan' | 'list'>('scan')
 const mq = window.matchMedia('(max-width: 900px)')
 const mobile = ref(mq.matches)
 const onMq = () => { mobile.value = mq.matches }
 mq.addEventListener('change', onMq)
-const torchOk = ref(false), torchOn = ref(false)
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 function say(type: 'ok' | 'warn' | 'err', text: string) {
   notice.value = { type, text }; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => (notice.value = null), 3500)
 }
-let stream: MediaStream | null = null
-let timer: ReturnType<typeof setTimeout> | undefined
 let busy = false
-const lastSeen = new Map<string, number>()   // evita leer 20 veces el mismo QR mientras sigue frente a la cámara
-const canvas = document.createElement('canvas')
-
-async function startCamera() {
-  error.value = ''
-  if (!navigator.mediaDevices?.getUserMedia) { error.value = 'La cámara requiere una conexión segura (HTTPS). Use el código manual mientras tanto.'; return }
-  starting.value = true
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-    video.value!.srcObject = stream
-    const caps = stream.getVideoTracks()[0]?.getCapabilities?.() as { torch?: boolean } | undefined
-    torchOk.value = !!caps?.torch; torchOn.value = false
-    await video.value!.play()
-    cameraOn.value = true
-    tick()
-  } catch (e) {
-    const name = (e as DOMException).name
-    error.value = name === 'NotAllowedError' ? 'La cámara está bloqueada para este sitio. Toque el candado junto a la dirección, elija Permisos → Cámara → Permitir y vuelva a intentar.'
-      : name === 'NotFoundError' ? 'No se encontró ninguna cámara en este dispositivo.'
-      : name === 'NotReadableError' ? 'La cámara está siendo usada por otra aplicación.'
-      : errorMessage(e)
-  } finally { starting.value = false }
-}
-function stopCamera() { clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; cameraOn.value = false; torchOn.value = false }
-async function toggleTorch() {
-  try { await stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !torchOn.value }] } as unknown as MediaTrackConstraints); torchOn.value = !torchOn.value } catch { say('warn', 'Esta cámara no permite usar la linterna.') }
-}
-
-// Chrome/Android lee QR, Code 128 y Data Matrix de forma nativa; el resto usa jsQR (solo QR).
-type Detector = { detect(src: CanvasImageSource): Promise<{ rawValue: string }[]> }
-let detector: Detector | null = null
-const BD = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector
-void BD?.getSupportedFormats().then(f => {
-  const formats = ['qr_code', 'code_128', 'data_matrix'].filter(x => f.includes(x))
-  if (formats.length) detector = new BD({ formats })
-}).catch(() => {})
-
-function tick() {
-  const v = video.value
-  if (!cameraOn.value || !v) return
-  if (mobile.value && view.value === 'list') { timer = setTimeout(tick, 250); return }   // viendo la lista: no leer códigos
-  if (detector && v.readyState >= 2) {
-    detector.detect(v).then(r => { if (r[0]?.rawValue) onText(r[0].rawValue) }).catch(() => {})
-  } else if (v.readyState >= 2 && v.videoWidth) {
-    const scale = Math.min(1, 640 / v.videoWidth)
-    canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale)
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-    ctx.drawImage(v, 0, 0, canvas.width, canvas.height)
-    const img = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const r = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' })
-    if (r?.data) onText(r.data)
-  }
-  timer = setTimeout(tick, 120)
-}
-
-function onText(text: string) {
-  const now = Date.now()
-  if (now - (lastSeen.get(text) ?? 0) < 3000) return
-  lastSeen.set(text, now)
-  void add(text)
-}
+// viendo la lista en el celular: no leer códigos
+const { video, error, cameraOn, starting, torchOk, torchOn, startCamera, stopCamera, toggleTorch: torch } = useScanner(t => void add(t), () => mobile.value && view.value === 'list')
+const toggleTorch = async () => { if (!(await torch())) say('warn', 'Esta cámara no permite usar la linterna.') }
 
 async function add(text: string) {
   if (busy) return
   busy = true
   try {
     const t = parseScan(text)
-    if (!t) { say('err', 'Ese código no es una etiqueta de herramienta.'); return }
+    if (!t) { say('err', 'Ese código no es una etiqueta de herramienta ni de estante.'); return }
+    if (t.kind === 'location') {
+      const l = await api.get<LocationDetail>(`/locations/lookup?code=${encodeURIComponent(t.code)}`).catch(() => null)
+      if (!l) { say('err', `No existe una herramienta ni una ubicación con el código ${t.code}.`); return }
+      target.value = l
+      say('ok', batch.value.length ? `Destino: ${l.name}. Toque “Mover aquí”.` : `Destino: ${l.name}. Ahora escanee las herramientas.`)
+      navigator.vibrate?.([40, 60, 40])
+      return
+    }
     const a = 'publicId' in t
       ? await api.get<Asset>(`/assets/by-public-id/${t.publicId}`)
       : (await api.get<Page<Asset>>(`/assets?size=5&q=${t.code}`)).items.find(x => x.code === t.code)
@@ -116,18 +63,34 @@ const clearAll = async () => {
 }
 const remove = (id: number) => { batch.value = batch.value.filter(b => b.id !== id) }
 
-// Qué se puede hacer con TODA la lista a la vez (una operación = un comprobante)
-const allIn = (...s: string[]) => batch.value.length > 0 && batch.value.every(a => s.includes(a.operationalStatus))
-const actions = computed(() => [
-  { kind: 'entrega', label: 'Entregar', ok: allIn('DISPONIBLE'), perm: 'custody:deliver' },
-  { kind: 'devolucion', label: 'Devolver', ok: allIn('ASIGNADO'), perm: 'custody:receive' },
-  { kind: 'transferencia', label: 'Transferir custodia', ok: allIn('ASIGNADO'), perm: 'custody:transfer:authorize' },
-  { kind: 'traslado', label: 'Trasladar', ok: allIn('DISPONIBLE', 'FUERA_DE_SERVICIO', 'EN_MANTENIMIENTO'), perm: 'custody:deliver' },
-].filter(a => can(a.perm)))
-const go = (kind: string) => router.push({ path: '/operations/new', query: { kind, assets: batch.value.map(a => a.id).join(',') } })
+// Lo escaneado se mueve de una vez: un movimiento en el historial por herramienta
+const showMove = ref(false)
+const canMove = computed(() => can('asset:write') && batch.value.length > 0 && batch.value.every(a => a.status !== 'BAJA'))
+const moving = ref(false)
+async function moveHere() {
+  if (!target.value) return
+  moving.value = true
+  const here = target.value, already = batch.value.filter(a => a.locationId === here.id).length
+  try {
+    const n = (await api.post<Asset[]>('/assets/move', { assetIds: batch.value.map(a => a.id), toLocationId: here.id })).length - already
+    batch.value = []
+    say('ok', n ? `${n} movida${n === 1 ? '' : 's'} a ${here.name}` + (already ? ` (${already} ya estaba${already === 1 ? '' : 'n'} ahí)` : '') : `Ya estaban todas en ${here.name}`)
+    navigator.vibrate?.(60)
+  }
+  catch (e) { say('err', errorMessage(e)) } finally { moving.value = false }
+}
+function moved(list: Asset[]) {
+  showMove.value = false
+  const n = list.length
+  batch.value = []
+  say('ok', `${n} herramienta${n === 1 ? '' : 's'} movida${n === 1 ? '' : 's'} a ${list[0]?.locationName ?? ''}`)
+}
 
-onMounted(startCamera)
-onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventListener('change', onMq) })
+onMounted(() => {
+  startCamera()
+  if (route.query.to) api.get<LocationDetail>(`/locations/${route.query.to}`).then(l => (target.value = l)).catch(e => say('err', errorMessage(e)))
+})
+onBeforeUnmount(() => { clearTimeout(noticeTimer); mq.removeEventListener('change', onMq) })
 </script>
 
 <template>
@@ -136,13 +99,20 @@ onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventL
   <div class="topbar">
     <form class="manual" @submit.prevent="addManual">
       <Keyboard :size="18" class="ico" />
-      <input v-model="manual" placeholder="¿Sin cámara? Escriba el código (HER-000123)" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" />
+      <input v-model="manual" placeholder="¿Sin cámara? Código de herramienta o estante" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" />
       <button class="primary">Agregar</button>
     </form>
     <button type="button" class="switch" @click="view = view === 'scan' ? 'list' : 'scan'">
       <template v-if="view === 'scan'"><ListChecks :size="18" /> Lista <span class="count">{{ batch.length }}</span></template>
       <template v-else><ScanLine :size="18" /> Escáner</template>
     </button>
+  </div>
+
+  <div v-if="target" class="dest">
+    <MapPin :size="18" class="ico" />
+    <div class="info"><small>Destino</small><b>{{ target.name }}</b><small class="muted">{{ target.path }}</small></div>
+    <router-link :to="'/locations/' + target.id">Ver qué hay</router-link>
+    <button class="icon-btn" title="Quitar destino" @click="target = null"><X :size="16" /></button>
   </div>
 
   <div class="scan" :class="'v-' + view">
@@ -163,7 +133,7 @@ onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventL
           <button class="primary" :disabled="starting" @click="startCamera"><Camera :size="18" /> {{ starting ? 'Solicitando…' : error ? 'Reintentar' : 'Activar cámara' }}</button>
         </div>
       </div>
-      <p v-if="cameraOn" class="hint">Apunte a la etiqueta (QR, código de barras o Data Matrix). Cada lectura se suma a la lista.</p>
+      <p v-if="cameraOn" class="hint">Apunte a la etiqueta (QR, código de barras o Data Matrix). Las herramientas se suman a la lista; la etiqueta de un estante lo fija como destino.</p>
       <transition name="pop"><p v-if="!cameraOn && notice" class="toast-inline" :class="notice.type">{{ notice.text }}</p></transition>
     </section>
 
@@ -176,24 +146,29 @@ onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventL
         <div v-for="a in batch" :key="a.id" class="item">
           <div class="info">
             <span><router-link :to="'/assets/' + a.id"><b>{{ a.code }}</b></router-link> · {{ a.name }}</span>
-            <small class="muted">{{ a.custodianName ? 'Con ' + a.custodianName : (a.locationName ?? 'Sin ubicación') }}</small>
+            <small class="muted">{{ a.locationPath ?? 'Sin ubicación' }}</small>
           </div>
-          <StatusBadge :status="a.operationalStatus" />
+          <StatusBadge :status="a.status" />
           <button class="icon-btn" title="Quitar" @click="remove(a.id)"><X :size="16" /></button>
         </div>
-        <p class="muted" v-if="actions.length && actions.every(a => !a.ok)" style="margin:.8rem 0 0">Mezcló herramientas en distinto estado: quite las que no correspondan para operarlas juntas.</p>
+        <p class="muted" v-if="batch.some(a => a.status === 'BAJA')" style="margin:.8rem 0 0">Hay herramientas de baja en la lista: quítelas para poder mover las demás.</p>
       </div>
       <div v-else class="empty">
         <ScanLine :size="34" />
         <b>Aún no hay herramientas</b>
-        <span>Escanee varias y opérelas con un solo comprobante: entregar, devolver, transferir o trasladar.</span>
+        <span>{{ target ? `Escanee las herramientas que van a ${target.name}.` : 'Escanee la etiqueta del estante de destino y luego las herramientas: se mueven todas juntas.' }}</span>
       </div>
     </section>
   </div>
 
-  <div v-if="batch.length && actions.length" class="actionbar" :class="'v-' + view">
-    <button v-for="a in actions" :key="a.kind" class="primary" :disabled="!a.ok" @click="go(a.kind)">{{ a.label }} ({{ batch.length }})</button>
+  <div v-if="batch.length && can('asset:write')" class="actionbar" :class="['v-' + view, { 'has-dest': target }]">
+    <template v-if="target">
+      <button class="primary" :disabled="!canMove || moving" @click="moveHere">{{ moving ? 'Moviendo…' : `Mover ${batch.length} a ${target.name}` }}</button>
+      <button :disabled="!canMove" @click="showMove = true">Otro destino</button>
+    </template>
+    <button v-else class="primary" :disabled="!canMove" @click="showMove = true">Mover ({{ batch.length }})</button>
   </div>
+  <MoveDialog v-if="showMove" :assets="batch" @close="showMove = false" @moved="moved" />
   </div>
 </template>
 
@@ -236,6 +211,11 @@ onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventL
 .manual input { border: 0; padding: .45rem .2rem; min-width: 0; flex: 1; }
 .manual input:focus { outline: none; }
 .manual:focus-within { border-color: var(--c); outline: 2px solid var(--c-soft); }
+.dest { display: flex; align-items: center; gap: .7rem; max-width: 520px; margin-bottom: .9rem; padding: .55rem .6rem .55rem .85rem; border-radius: 12px; background: var(--c-soft); border: 1px solid var(--c); }
+.dest .ico { color: var(--c); flex: none; }
+.dest .info { flex: 1; }
+.dest .info small:first-child { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--c); }
+.dest a { font-weight: 600; font-size: .88rem; white-space: nowrap; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; }
 .count { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 .4rem; margin-left: .3rem; border-radius: 99px; background: var(--c-soft); color: var(--c); font-size: .8rem; }
 .linkbtn { display: inline-flex; align-items: center; gap: .3rem; }
@@ -263,6 +243,7 @@ onBeforeUnmount(() => { stopCamera(); clearTimeout(noticeTimer); mq.removeEventL
   .toast-inline { margin: .6rem .8rem; }
   .scan-list { flex: 1; min-height: 0; overflow-y: auto; padding: .8rem; }
   .actionbar { position: static; margin: 0; flex: none; }
-  .actionbar.v-scan { display: none; }
+  .actionbar.v-scan:not(.has-dest) { display: none; }   /* con destino, mover aquí está siempre a un toque */
+  .dest { max-width: none; margin: 0; border-radius: 0; border-width: 0 0 1px; flex: none; }
 }
 </style>

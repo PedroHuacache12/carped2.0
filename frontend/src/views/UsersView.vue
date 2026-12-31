@@ -89,7 +89,7 @@ async function guardar() {
   <PageHeader title="Usuarios del sistema">
     <button class="primary" @click="nuevo">+ Nuevo usuario</button>
   </PageHeader>
-  <p class="muted">Solo el personal administrativo tiene usuario. Los técnicos son registros en “Personal”, no cuentas.</p>
+  <p class="muted">Solo quienes administran el inventario necesitan usuario.</p>
   <p v-if="error" class="err">{{ error }}</p>
   <div class="tscroll"><table class="users-table">
     <thead><tr><th>Nombre</th><th>Usuario</th><th>Correo</th><th>Documento</th><th>Celular</th><th>Roles</th><th>Estado</th><th></th></tr></thead>

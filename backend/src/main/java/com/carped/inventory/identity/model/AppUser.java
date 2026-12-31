@@ -12,7 +12,6 @@ public class AppUser {
     @Column(nullable = false, unique = true) private String email;
     @Column(nullable = false) private String username;
     @Column(name = "password_hash", nullable = false) private String passwordHash;
-    @Column(name = "employee_id") private Long employeeId;
     @Column(name = "first_name") private String firstName;
     @Column(name = "paternal_surname") private String paternalSurname;
     @Column(name = "maternal_surname") private String maternalSurname;

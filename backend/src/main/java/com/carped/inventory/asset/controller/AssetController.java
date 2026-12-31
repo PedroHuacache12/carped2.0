@@ -37,10 +37,19 @@ public class AssetController {
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('asset:write')")
     public AssetResponse create(@Valid @RequestBody AssetRequest req) { return service.create(req); }
 
+    @PostMapping("/batch") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('asset:write')")
+    public List<AssetResponse> createBatch(@Valid @RequestBody BatchRequest req) { return service.createBatch(req); }
+
     @PutMapping("/{id}") @PreAuthorize("hasAuthority('asset:write')")
     public AssetResponse update(@PathVariable Long id, @Valid @RequestBody AssetRequest req) { return service.update(id, req); }
 
-    @GetMapping("/{id}/timeline") @PreAuthorize("hasAuthority('movement:read')")
+    @PostMapping("/move") @PreAuthorize("hasAuthority('asset:write')")
+    public List<AssetResponse> move(@Valid @RequestBody MoveRequest req) { return service.move(req); }
+
+    @PostMapping("/{id}/status") @PreAuthorize("hasAuthority('asset:write')")
+    public AssetResponse changeStatus(@PathVariable Long id, @Valid @RequestBody StatusRequest req) { return service.changeStatus(id, req); }
+
+    @GetMapping("/{id}/timeline") @PreAuthorize("hasAuthority('asset:read')")
     public List<TimelineEntry> timeline(@PathVariable Long id) { return service.timeline(id); }
 
     @GetMapping(value = "/{id}/qr.png", produces = MediaType.IMAGE_PNG_VALUE) @PreAuthorize("hasAuthority('asset:read')")

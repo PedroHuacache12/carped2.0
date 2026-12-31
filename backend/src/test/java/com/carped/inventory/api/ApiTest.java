@@ -87,15 +87,4 @@ public abstract class ApiTest {
         String body = "{\"name\":\"%s\",\"categoryId\":%d,\"locationId\":%s}".formatted(name, categoryId, locationId);
         return id(post(token, "/api/v1/assets", body));
     }
-    protected long newEmployee(String token, String name) throws Exception {
-        return id(post(token, "/api/v1/employees", "{\"fullName\":\"%s\",\"documentNumber\":\"%s\"}".formatted(name, String.format("4%07d", (long) (Math.random() * 1e7)))));
-    }
-    /** Abre una custodia directamente en BD (el servicio de entregas llega en la Fase 2). */
-    protected void openCustody(long assetId, long employeeId) {
-        long userId = jdbc.queryForObject("SELECT id FROM app_user WHERE email='admin@carped.pe'", Long.class);
-        long doc = jdbc.queryForObject("INSERT INTO operation_document(type, number, created_by) VALUES ('ENTREGA', ?, ?) RETURNING id", Long.class, "T-" + uid(), userId);
-        jdbc.update("""
-            INSERT INTO custody_assignment(asset_id, employee_id, kind, status, delivery_document_id, delivered_by, accepted_at, accepted_method)
-            VALUES (?, ?, 'PERMANENTE', 'ACTIVA', ?, ?, now(), 'STOREKEEPER_ON_BEHALF')""", assetId, employeeId, doc, userId);
-    }
 }

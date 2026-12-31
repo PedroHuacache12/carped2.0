@@ -23,4 +23,11 @@ public class LabelController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename("etiquetas.pdf").build().toString())
                 .contentType(MediaType.APPLICATION_PDF).body(service.pdf(req));
     }
+
+    @PostMapping(value = "/labels/locations/pdf", produces = MediaType.APPLICATION_PDF_VALUE) @PreAuthorize("hasAuthority('location:read')")
+    public ResponseEntity<byte[]> locationPdf(@Valid @RequestBody com.carped.inventory.asset.dto.LocationLabelRequest req) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename("etiquetas-ubicaciones.pdf").build().toString())
+                .contentType(MediaType.APPLICATION_PDF).body(service.locationPdf(req));
+    }
 }

@@ -119,4 +119,39 @@ class LocationApiTest extends ApiTest {
         post(adminToken(), "/api/v1/locations", "{\"name\":\"Otra " + uid() + "\",\"typeId\":" + id + "}").andExpect(status().isUnprocessableEntity());
         post(adminToken(), "/api/v1/location-types/" + id + "/activate", "{}").andExpect(status().isOk());
     }
+
+    @Test void everyLocationHasAShortCodeAndIsFoundByItsQrOrCode() throws Exception {
+        String t = adminToken(), s = uid();
+        long alm = newLocation(t, null, "ALMACEN", "Almacén " + s);
+        long alt = newLocation(t, alm, "ALTILLO", "Altillo 1");
+        long est = id(post(t, "/api/v1/locations", "{\"parentId\":%d,\"typeId\":%d,\"name\":\"Estante 3\",\"code\":\" e3 %s \"}".formatted(alt, typeId("ESTANTE"), s)));
+        newAsset(t, newCategory(t), est, "Taladro");
+
+        assertEquals("UBI-%04d".formatted(alm), jdbc.queryForObject("SELECT code FROM location WHERE id=?", String.class, alm));   // código automático
+        String code = "E3-" + s.toUpperCase();
+        get(t, "/api/v1/locations/" + est).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(code))                                   // mayúsculas, sin espacios
+                .andExpect(jsonPath("$.path").value("Almacén " + s + " › Altillo 1 › Estante 3"))
+                .andExpect(jsonPath("$.assetCount").value(1));
+        String uuid = jdbc.queryForObject("SELECT public_id::text FROM location WHERE id=?", String.class, est);
+        get(t, "/api/v1/locations/lookup?code=" + uuid).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(est));
+        get(t, "/api/v1/locations/lookup?code=" + code.toLowerCase()).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(est));
+        get(t, "/api/v1/locations/lookup?code=NO-EXISTE-" + s).andExpect(status().isNotFound());
+
+        // el código es único sin importar mayúsculas; al editar sin código vuelve al automático
+        post(t, "/api/v1/locations", "{\"parentId\":%d,\"typeId\":%d,\"name\":\"Otro\",\"code\":\"%s\"}".formatted(alt, typeId("ESTANTE"), code.toLowerCase()))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("LOCATION_CODE_TAKEN"));
+        put(t, "/api/v1/locations/" + est, "{\"typeId\":%d,\"name\":\"Estante 3\",\"code\":\"\"}".formatted(typeId("ESTANTE"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("UBI-%04d".formatted(est)));
+
+        // etiquetas de ubicación en todas las plantillas y marcas
+        for (long tpl : jdbc.queryForList("SELECT id FROM label_template WHERE active", Long.class))
+            for (String mark : new String[]{"QR", "CODE128", "DATAMATRIX"}) {
+                byte[] pdf = post(t, "/api/v1/labels/locations/pdf", "{\"locationIds\":[%d,%d,%d],\"templateId\":%d,\"mark\":\"%s\"}".formatted(alm, alt, est, tpl, mark))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+                assertEquals("%PDF", new String(pdf, 0, 4));
+            }
+        post(t, "/api/v1/labels/locations/pdf", "{\"locationIds\":[999999999],\"templateId\":1}").andExpect(status().isNotFound());
+        post(tokenFor("AUDITOR"), "/api/v1/labels/locations/pdf", "{\"locationIds\":[%d],\"templateId\":1}".formatted(est)).andExpect(status().isOk());
+    }
 }

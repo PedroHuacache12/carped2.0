@@ -7,9 +7,8 @@ const props = defineProps<{ permissions: Permission[]; hints?: Record<string, st
 const model = defineModel<string[]>({ required: true })
 
 const MODULES: Record<string, string> = {
-  asset: 'Herramientas', location: 'Ubicaciones', employee: 'Personal', custody: 'Custodia', movement: 'Movimientos',
-  project: 'Obras', workorder: 'Trabajos', inspection: 'Calidad', maintenance: 'Calidad', incident: 'Calidad', quality: 'Calidad',
-  audit: 'Auditoría', report: 'Reportes', user: 'Administración', role: 'Administración', settings: 'Administración',
+  asset: 'Herramientas', location: 'Ubicaciones',
+  report: 'Reportes', user: 'Administración', role: 'Administración', settings: 'Administración',
 }
 const groups = computed(() => {
   const m = new Map<string, Permission[]>()

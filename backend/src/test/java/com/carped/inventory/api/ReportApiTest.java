@@ -10,26 +10,25 @@ class ReportApiTest extends ApiTest {
 
     @Test void dashboardReflectsRealStateAndAddsUp() throws Exception {
         String t = adminToken(); long cat = newCategory(t); long loc = newLocation(t, null, "ALMACEN", "A-" + uid());
-        long a1 = newAsset(t, cat, loc, "Uno"), a2 = newAsset(t, cat, loc, "Dos"), emp = newEmployee(t, "Dash");
-        int before = ((Number) read(get(t, "/api/v1/dashboard"), "$.byStatus.ASIGNADO")).intValue();
-        int openBefore = ((Number) read(get(t, "/api/v1/dashboard"), "$.openIncidents")).intValue();
-        mvc.perform(MockMvcRequestBuilders.post("/api/v1/operations/deliveries").header("Authorization", "Bearer " + t).header("Idempotency-Key", uid())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"employeeId\":%d,\"kind\":\"PERMANENTE\",\"assetIds\":[%d]}".formatted(emp, a1))).andExpect(status().isOk());
-        post(t, "/api/v1/incidents", "{\"assetId\":%d,\"type\":\"DANO\",\"description\":\"x\"}".formatted(a2)).andExpect(status().isCreated());
+        newAsset(t, cat, loc, "Uno"); long a2 = newAsset(t, cat, null, "Dos");
+        var before = get(t, "/api/v1/dashboard");
+        int repairBefore = ((Number) read(before, "$.byStatus.EN_REPARACION")).intValue();
+        int noLocBefore = ((Number) read(before, "$.withoutLocation")).intValue();
+        post(t, "/api/v1/assets/" + a2 + "/status", "{\"status\":\"EN_REPARACION\"}").andExpect(status().isOk());
         var r = get(t, "/api/v1/dashboard").andExpect(status().isOk());
-        assertEquals(before + 1, ((Number) read(r, "$.byStatus.ASIGNADO")).intValue());
-        assertEquals(openBefore + 1, ((Number) read(r, "$.openIncidents")).intValue());
+        assertEquals(repairBefore + 1, ((Number) read(r, "$.byStatus.EN_REPARACION")).intValue());
+        assertEquals(noLocBefore, ((Number) read(r, "$.withoutLocation")).intValue());
         long sum = 0;
-        for (String s : new String[]{"DISPONIBLE", "ASIGNADO", "EN_MANTENIMIENTO", "FUERA_DE_SERVICIO", "PERDIDO", "BAJA"}) sum += ((Number) read(r, "$.byStatus." + s)).longValue();
-        assertEquals(((Number) read(r, "$.totalAssets")).longValue(), sum);
-        r.andExpect(jsonPath("$.movementsLast7Days.length()").value(7)).andExpect(jsonPath("$.topHolders").isArray());
+        for (String s : new String[]{"DISPONIBLE", "EN_REPARACION", "DANADA", "PERDIDA"}) sum += ((Number) read(r, "$.byStatus." + s)).longValue();
+        assertEquals(((Number) read(r, "$.totalAssets")).longValue(), sum);            // el total no cuenta las de baja
+        r.andExpect(jsonPath("$.recent[0].assetId").value(a2)).andExpect(jsonPath("$.recent[0].type").value("CAMBIO_ESTADO"));
     }
 
     @Test void everyReportRunsOnRealSql() throws Exception {
         String t = adminToken();
         var cat = get(t, "/api/v1/reports").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         java.util.List<String> names = com.jayway.jsonpath.JsonPath.read(cat, "$[*].name");
-        assertTrue(names.size() >= 8);
+        assertEquals(java.util.List.of("inventory", "movements", "no-location", "not-available"), names);
         for (String n : names) get(t, "/api/v1/reports/" + n + "?from=2020-01-01&to=2099-01-01&days=0").andExpect(status().isOk()).andExpect(jsonPath("$.columns").isArray()).andExpect(jsonPath("$.rows").isArray());
         get(t, "/api/v1/reports/nope").andExpect(status().isNotFound());
     }
@@ -37,7 +36,7 @@ class ReportApiTest extends ApiTest {
     @Test void reportsReflectDataAndCsvIsExcelSafe() throws Exception {
         String t = adminToken(); long cat = newCategory(t); long loc = newLocation(t, null, "ALMACEN", "A-" + uid());
         long a = id(post(t, "/api/v1/assets", "{\"name\":\"=cmd|' /C calc'!A0, con \\\"comillas\\\"\",\"categoryId\":%d,\"locationId\":%d}".formatted(cat, loc)).andExpect(status().isCreated()));
-        get(t, "/api/v1/reports/inventory").andExpect(jsonPath("$.rows[?(@[1]=~/.*calc.*/)]").exists());
+        get(t, "/api/v1/reports/inventory").andExpect(jsonPath("$.rows[?(@[3]=~/.*calc.*/)]").exists());
         var csv = get(t, "/api/v1/reports/inventory?format=csv").andExpect(status().isOk()).andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("inventory.csv"))).andReturn().getResponse();
         String body = new String(csv.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(body.startsWith("﻿"));
@@ -46,14 +45,15 @@ class ReportApiTest extends ApiTest {
         assertNotNull(a);
     }
 
-    @Test void idleAndOverdueReports() throws Exception {
-        String t = adminToken(); long cat = newCategory(t); long loc = newLocation(t, null, "ALMACEN", "A-" + uid());
-        long a = newAsset(t, cat, loc, "Olvidada"), emp = newEmployee(t, "Tarde");
-        get(t, "/api/v1/reports/idle?days=0").andExpect(jsonPath("$.rows[?(@[1]=='Olvidada')]").exists());
-        get(t, "/api/v1/reports/idle?days=30").andExpect(jsonPath("$.rows[?(@[1]=='Olvidada')]").doesNotExist());
-        mvc.perform(MockMvcRequestBuilders.post("/api/v1/operations/deliveries").header("Authorization", "Bearer " + t).header("Idempotency-Key", uid())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"employeeId\":%d,\"kind\":\"PERMANENTE\",\"expectedReturnAt\":\"2020-01-01T00:00:00Z\",\"assetIds\":[%d]}".formatted(emp, a))).andExpect(status().isOk());
-        get(t, "/api/v1/reports/overdue").andExpect(jsonPath("$.rows[?(@[0]=='Tarde')]").exists());
+    @Test void inventoryShowsTheFullPathAndNoLocationListsOrphans() throws Exception {
+        String t = adminToken(); long cat = newCategory(t);
+        String alm = "Alm-" + uid();
+        long a = newLocation(t, null, "ALMACEN", alm), alt = newLocation(t, a, "ALTILLO", "Altillo 1");
+        String name = "Ruta-" + uid(), orphan = "Huérfana-" + uid();
+        newAsset(t, cat, alt, name); newAsset(t, cat, null, orphan);
+        get(t, "/api/v1/reports/inventory").andExpect(jsonPath("$.rows[?(@[3]=='%s')][0]".formatted(name)).value(alm + " › Altillo 1"));
+        get(t, "/api/v1/reports/no-location").andExpect(jsonPath("$.rows[?(@[1]=='%s')]".formatted(orphan)).exists())
+                .andExpect(jsonPath("$.rows[?(@[1]=='%s')]".formatted(name)).doesNotExist());
     }
 
     @Test void permissions() throws Exception {

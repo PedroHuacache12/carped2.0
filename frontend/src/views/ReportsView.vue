@@ -4,9 +4,10 @@ import PageHeader from '../components/PageHeader.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import { can } from '../session'
-import { WORK_MODULE } from '../features'
+import { useRoute } from 'vue-router'
 import type { ReportInfo, ReportTable } from '../types'
 
+const route = useRoute()
 const reports = ref<ReportInfo[]>([])
 const sel = ref('')
 const table = ref<ReportTable | null>(null)
@@ -29,7 +30,7 @@ async function csv() {
     a.href = await api.blobUrl(query('csv')); a.download = sel.value + '.csv'; a.click()
   } catch (e) { error.value = errorMessage(e) }
 }
-onMounted(async () => { reports.value = (await api.get<ReportInfo[]>('/reports')).filter(r => WORK_MODULE || r.name !== 'work-tools'); sel.value = reports.value[0]?.name ?? ''; if (sel.value) run() })
+onMounted(async () => { reports.value = await api.get<ReportInfo[]>('/reports'); sel.value = reports.value.find(r => r.name === route.query.name)?.name ?? reports.value[0]?.name ?? ''; if (sel.value) run() })
 const pick = () => { table.value = null; run() }
 </script>
 
@@ -40,7 +41,7 @@ const pick = () => { table.value = null; run() }
     <template v-if="current()?.params.includes('from')"><label>Desde <input type="date" v-model="f.from" /></label><label>Hasta <input type="date" v-model="f.to" /></label></template>
     <label v-if="current()?.params.includes('days')">Días sin movimiento <input type="number" min="0" v-model.number="f.days" /></label>
     <button class="primary" @click="run">Ver</button>
-    <button v-if="can('report:export')" @click="csv">Descargar CSV (Excel)</button>
+    <button v-if="can('report:read')" @click="csv">Descargar CSV (Excel)</button>
   </div>
   <p v-if="error" style="color:var(--err)">{{ error }}</p>
   <div v-if="table" style="overflow-x:auto">

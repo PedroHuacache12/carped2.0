@@ -36,7 +36,7 @@ class AuthAndUsersTest extends ApiTest {
     @Test void customRolesGrantExactlyTheirPermissionsAndAreProtected() throws Exception {
         String t = adminToken();
         String name = "Rol Ñandú " + uid();
-        long role = id(post(t, "/api/v1/roles", "{\"name\":\"%s\",\"permissions\":[\"asset:read\",\"audit:read\"]}".formatted(name)).andExpect(status().isCreated()).andExpect(jsonPath("$.system").value(false)));
+        long role = id(post(t, "/api/v1/roles", "{\"name\":\"%s\",\"permissions\":[\"asset:read\",\"report:read\"]}".formatted(name)).andExpect(status().isCreated()).andExpect(jsonPath("$.system").value(false)));
         String code = jdbc.queryForObject("SELECT code FROM role WHERE id = ?", String.class, role);
         assertTrue(code.startsWith("ROL_NANDU_"), code);
         String email = uid() + "@carped.pe";
@@ -45,7 +45,7 @@ class AuthAndUsersTest extends ApiTest {
         get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions.length()").value(2));
 
         delete(t, "/api/v1/roles/" + role).andExpect(status().isUnprocessableEntity());                 // en uso
-        put(t, "/api/v1/roles/" + role, "{\"name\":\"%s\",\"permissions\":[\"asset:read\",\"asset:write\",\"audit:read\"]}".formatted(name)).andExpect(status().isOk());
+        put(t, "/api/v1/roles/" + role, "{\"name\":\"%s\",\"permissions\":[\"asset:read\",\"asset:write\",\"report:read\"]}".formatted(name)).andExpect(status().isOk());
         mvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON).content(refreshBody(refresh))).andExpect(status().isUnauthorized());   // sesiones cerradas
         get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions.length()").value(3));
 
@@ -62,7 +62,7 @@ class AuthAndUsersTest extends ApiTest {
         String t = adminToken();
         String email = uid() + "@carped.pe";
         long u = id(post(t, "/api/v1/users", "{\"email\":\"%s\",\"password\":\"clave-larga-123\",\"roles\":[\"AUDITOR\"],\"extraPermissions\":[\"asset:write\"]}".formatted(email)).andExpect(status().isCreated()));
-        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItems("asset:write", "audit:read")));
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItems("asset:write", "report:read")));
         get(t, "/api/v1/users").andExpect(jsonPath("$[?(@.id==" + u + ")].extraPermissions[0]").value("asset:write"));
         put(t, "/api/v1/users/" + u, "{\"active\":true,\"roles\":[\"AUDITOR\"],\"extraPermissions\":[\"no:existe\"]}").andExpect(status().isUnprocessableEntity());
         put(t, "/api/v1/users/" + u, "{\"active\":true,\"roles\":[\"AUDITOR\"]}").andExpect(status().isOk());
@@ -72,12 +72,12 @@ class AuthAndUsersTest extends ApiTest {
     @Test void aPermissionGivenByTheRoleCanBeRemovedFromOneUser() throws Exception {
         String t = adminToken();
         String email = uid() + "@carped.pe";
-        long u = id(post(t, "/api/v1/users", "{\"email\":\"%s\",\"password\":\"clave-larga-123\",\"roles\":[\"AUDITOR\"],\"deniedPermissions\":[\"audit:read\"]}".formatted(email)).andExpect(status().isCreated()));
+        long u = id(post(t, "/api/v1/users", "{\"email\":\"%s\",\"password\":\"clave-larga-123\",\"roles\":[\"AUDITOR\"],\"deniedPermissions\":[\"report:read\"]}".formatted(email)).andExpect(status().isCreated()));
         get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItem("asset:read")))
-                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("audit:read"))));
-        get(t, "/api/v1/users").andExpect(jsonPath("$[?(@.id==" + u + ")].deniedPermissions[0]").value("audit:read"));
+                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("report:read"))));
+        get(t, "/api/v1/users").andExpect(jsonPath("$[?(@.id==" + u + ")].deniedPermissions[0]").value("report:read"));
         put(t, "/api/v1/users/" + u, "{\"active\":true,\"roles\":[\"AUDITOR\"]}").andExpect(status().isOk());      // sin excepciones vuelve a lo del rol
-        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItem("audit:read")));
+        get(login(email, "clave-larga-123"), "/api/v1/auth/me").andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.hasItem("report:read")));
     }
 
     @Test void meReturnsTheProfileDataSavedByTheAdministrator() throws Exception {

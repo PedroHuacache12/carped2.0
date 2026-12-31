@@ -6,32 +6,27 @@ Demo: https://frontend-ten-taupe-92.vercel.app (requiere una cuenta)
 
 ## De qué trata
 
-En muchas constructoras las herramientas se controlan con Excel, cuadernos o WhatsApp. Cuando una se pierde, nadie sabe con certeza quién la tenía ni dónde estaba.
+En muchas empresas las herramientas se anotan en Excel o en cuadernos, y cuando alguien busca una, nadie sabe en qué estante quedó.
 
-HERRACONTROL es una plataforma web que identifica cada herramienta con un código propio y registra todo lo que le ocurre. En cualquier momento responde tres preguntas: **dónde está, quién es responsable y en qué estado se encuentra**.
+HERRACONTROL registra cada herramienta con su foto y un código propio, y responde dos preguntas: **qué herramientas hay y dónde está guardada cada una** (almacén, altillo, estante, nivel).
 
 ## Qué permite hacer
 
 - **Inventario:** ficha de cada herramienta con fotos, categoría, estado e historial completo.
-- **Etiquetas y escaneo:** impresión de etiquetas con QR, código de barras (Code 128) o Data Matrix, y lectura del QR con la cámara del celular.
-- **Custodia:** entregas, devoluciones y transferencias entre trabajadores, con comprobante en PDF.
-- **Ubicaciones:** almacenes, estantes, patios o cualquier estructura que defina la empresa, y traslados entre ellas.
-- **Calidad:** incidentes por daño o pérdida, inspecciones, mantenimiento y bajas.
-- **Reportes y alertas:** devoluciones vencidas, entregas por confirmar y reportes exportables a CSV.
-- **Usuarios y permisos:** roles de administrador, almacenero y auditor, además de roles personalizados.
+- **Ubicaciones:** almacenes, altillos, estantes o cualquier estructura que defina la empresa.
+- **Mover:** cambiar de lugar una o varias herramientas a la vez, escaneándolas con el celular.
+- **Estado:** disponible, en reparación, dañada, perdida o de baja, con una nota de qué pasó.
+- **Etiquetas y escaneo:** impresión de etiquetas con QR, código de barras (Code 128) o Data Matrix, y lectura con la cámara.
+- **Reportes:** inventario por ubicación, movimientos, herramientas sin ubicación y las que no están disponibles, exportables a Excel.
+- **Usuarios y permisos:** roles de administrador, almacenero y solo lectura, además de roles personalizados.
 
 ## Cómo funciona
 
-1. Se registra la herramienta y se imprime su etiqueta.
-2. Al entregarla, el almacenero la escanea y la asigna a un trabajador.
-3. El sistema genera el comprobante y guarda el movimiento.
-4. Al devolverla, se registra su estado y queda disponible otra vez.
+1. Se registra la herramienta en su ubicación y se imprime su etiqueta.
+2. Si se cambia de lugar, se escanea y se mueve: el historial guarda desde dónde, hacia dónde, quién y cuándo.
+3. Si se malogra o se pierde, se cambia su estado con una nota.
 
-Los movimientos no se editan ni se borran: un error se corrige con una reversión, así que el historial siempre es confiable.
-
-## Estado actual
-
-El sistema lo usa el personal administrativo y necesita conexión a internet. El módulo de **obras y trabajos** está construido, pero viene oculto en la interfaz; se activa al compilar el frontend con `VITE_ENABLE_WORK=true`.
+El historial no se edita ni se borra, así que siempre es confiable.
 
 ## Tecnología
 

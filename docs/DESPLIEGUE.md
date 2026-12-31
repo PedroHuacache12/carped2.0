@@ -55,7 +55,6 @@ Compruebe: `https://su-backend.up.railway.app/actuator/health` → `{"status":"U
 2. **Root Directory = `frontend`** (Vercel detecta Vite; `frontend/vercel.json` ya trae la redirección de la aplicación de una página y las cabeceras de seguridad).
 3. **Environment Variables**:
    - `VITE_API_URL` = la dirección del backend (sin `/` final), ej. `https://su-backend.up.railway.app`
-   - (opcional) `VITE_ENABLE_WORK` = `true` para mostrar Obras y Trabajos.
 4. **Deploy**. Copie la dirección final, ej. `https://carped-inventario.vercel.app`.
 
 ## 3. Conectar los dos (una sola vez)

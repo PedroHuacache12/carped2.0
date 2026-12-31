@@ -7,6 +7,7 @@ import LocationItem from '../components/LocationItem.vue'
 import EmptyState from '../components/EmptyState.vue'
 import Modal from '../components/Modal.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import LabelPrint from '../components/LabelPrint.vue'
 import SearchSelect, { type Opt } from '../components/SearchSelect.vue'
 import { locationOpts } from '../pickers'
 import { flatten } from '../locations'
@@ -24,6 +25,9 @@ type Dialog =
 const dialog = ref<Dialog | null>(null)
 
 const manage = can('location:manage')
+const printIds = ref<number[] | null>(null)
+/** Una ubicación con todo lo que contiene: imprimir un altillo saca también las etiquetas de sus estantes. */
+const subtree = (n: LocationNode): number[] => [n.id, ...n.children.flatMap(subtree)]
 const admin = can('settings:manage')
 const tab = ref<'tree' | 'types'>('tree')
 const showNewType = ref(false)
@@ -100,6 +104,7 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
 
 <template>
   <PageHeader title="Ubicaciones físicas" subtitle="Cada almacén define su propia estructura, sin niveles fijos">
+    <button v-if="tab === 'tree' && tree.length" @click="printIds = tree.flatMap(subtree)">Imprimir etiquetas</button>
     <button v-if="manage && tab === 'tree'" class="primary" @click="addRoot">+ Nuevo almacén o sede</button>
     <button v-if="admin && tab === 'types'" class="primary" @click="showNewType = true">+ Nuevo tipo</button>
   </PageHeader>
@@ -112,7 +117,7 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
 
   <div v-if="tab === 'tree'" class="card tree">
     <ul>
-      <LocationItem v-for="n in tree" :key="n.id" :node="n" :manage="manage" @add="addChild" @edit="edit" @move="move" @deactivate="deactivate" />
+      <LocationItem v-for="n in tree" :key="n.id" :node="n" :manage="manage" @print="printIds = subtree($event)" @add="addChild" @edit="edit" @move="move" @deactivate="deactivate" />
     </ul>
     <EmptyState v-if="!tree.length" text="Todavía no hay ubicaciones. Empiece creando un almacén." />
   </div>
@@ -145,7 +150,7 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
     <form class="grid2" @submit.prevent="submit">
       <label>Nombre *<input v-model="dialog.name" required maxlength="120" autofocus /></label>
       <label>Tipo *<SearchSelect v-model="dialog.typeId" :options="typeOpts()" :create-text="admin ? 'Registrar tipo' : undefined" @create="newTypeFrom" /></label>
-      <label>Código (opcional)<input v-model="dialog.code" maxlength="40" /></label>
+      <label>Código de la etiqueta<input v-model="dialog.code" maxlength="40" placeholder="Ej. ALT1-E03 · vacío: se asigna uno" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
       <p v-if="formError" class="err" style="grid-column:1/-1">{{ formError }}</p>
       <div class="row" style="grid-column:1/-1"><button class="primary">Guardar</button><button type="button" @click="dialog = null">Cancelar</button></div>
     </form>
@@ -161,6 +166,7 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
       <div class="row"><button class="primary">Mover</button><button type="button" @click="dialog = null">Cancelar</button></div>
     </form>
   </Modal>
+  <LabelPrint v-if="printIds" :location-ids="printIds" @close="printIds = null" />
   <Modal v-if="showNewType" title="Nuevo tipo de ubicación" @close="showNewType = false">
     <form @submit.prevent="addType" class="grid2" style="grid-template-columns:1fr">
       <label>Nombre *<input v-model="typeName" required maxlength="80" placeholder="Ej. Altillo, Patio, Casillero" autofocus /></label>

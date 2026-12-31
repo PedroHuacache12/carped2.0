@@ -16,17 +16,15 @@ public class AssetTimelineRepository {
 
     public List<TimelineEntry> forAsset(Long assetId) {
         List<TimelineEntry> out = new ArrayList<>(jdbc.query("""
-            select m.id, m.type, m.occurred_at, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as by_user, e.full_name as employee,
-                   lf.name as from_loc, lt.name as to_loc, m.reason, m.notes
+            select m.id, m.type, m.occurred_at, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as by_user, lf.name as from_loc, lt.name as to_loc, m.status_before, m.status_after, m.notes
             from asset_movement m
             join app_user u on u.id = m.performed_by
-            left join employee e on e.id = m.employee_id
             left join location lf on lf.id = m.from_location_id
             left join location lt on lt.id = m.to_location_id
             where m.asset_id = ?""",
                 (rs, i) -> new TimelineEntry("MOVEMENT", rs.getLong("id"), rs.getObject("occurred_at", OffsetDateTime.class), rs.getString("type"),
-                        rs.getString("by_user"), rs.getString("employee"), rs.getString("from_loc"), rs.getString("to_loc"),
-                        rs.getString("reason"), rs.getString("notes"), null), assetId));
+                        rs.getString("by_user"), rs.getString("from_loc"), rs.getString("to_loc"),
+                        rs.getString("status_before"), rs.getString("status_after"), rs.getString("notes"), null), assetId));
         out.addAll(jdbc.query("""
             select a.id, a.action, a.changed_at, coalesce(nullif(trim(concat_ws(' ', u.first_name, u.paternal_surname, u.maternal_surname)), ''), u.username) as by_user, a.diff::text as diff
             from audit_log a left join app_user u on u.id = a.changed_by

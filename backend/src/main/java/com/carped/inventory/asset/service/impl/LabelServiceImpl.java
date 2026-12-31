@@ -1,6 +1,9 @@
 package com.carped.inventory.asset.service.impl;
 
 import com.carped.inventory.asset.dto.LabelRequest;
+import com.carped.inventory.asset.dto.LocationLabelRequest;
+import com.carped.inventory.location.dto.LocationDetail;
+import com.carped.inventory.location.service.LocationService;
 import com.carped.inventory.asset.dto.LabelTemplateResponse;
 import com.carped.inventory.asset.model.Asset;
 import com.carped.inventory.asset.model.LabelTemplate;
@@ -30,6 +33,10 @@ public class LabelServiceImpl implements LabelService {
     private final LabelTemplateRepository templates;
     private final AssetRepository assets;
     private final QrService qr;
+    private final LocationService locations;
+
+    /** Lo que lleva una etiqueta: el código corto, el texto principal, una línea al pie y el QR. */
+    private record Item(String code, String title, String footer, BitMatrix qr) {}
 
     @Transactional(readOnly = true)
     public List<LabelTemplateResponse> templates() {
@@ -38,8 +45,7 @@ public class LabelServiceImpl implements LabelService {
 
     @Transactional(readOnly = true)
     public byte[] pdf(LabelRequest req) {
-        LabelTemplate t = templates.findById(req.templateId()).filter(LabelTemplate::isActive)
-                .orElseThrow(() -> new NotFoundException("Plantilla no encontrada: " + req.templateId()));
+        LabelTemplate t = template(req.templateId());
         Map<Long, Asset> byId = new HashMap<>();
         assets.findAllById(req.assetIds()).forEach(a -> byId.put(a.getId(), a));
         List<Asset> ordered = new ArrayList<>();
@@ -48,8 +54,32 @@ public class LabelServiceImpl implements LabelService {
             if (a == null) throw new NotFoundException("Herramienta no encontrada: " + id);
             for (int i = 0; i < (req.copies() == null ? 1 : req.copies()); i++) ordered.add(a);
         }
-        if (ordered.isEmpty()) throw new BusinessException("NO_LABELS", "No hay etiquetas para generar");
+        List<Item> items = ordered.stream().map(a -> new Item(a.getCode(), a.getName(), "CARPED SAC", qr.matrix(a.getPublicId()))).toList();
+        return render(t, items, req.mark());
+    }
 
+    /** Etiquetas de estantes y ubicaciones: QR que abre lo que contiene, código grande y la ruta para ubicarla a simple vista. */
+    @Transactional(readOnly = true)
+    public byte[] locationPdf(LocationLabelRequest req) {
+        LabelTemplate t = template(req.templateId());
+        List<LocationDetail> list = locations.details(req.locationIds());
+        if (list.size() != new HashSet<>(req.locationIds()).size()) throw new NotFoundException("Alguna ubicación no existe");
+        List<Item> items = new ArrayList<>();
+        for (LocationDetail l : list) {
+            String[] parts = l.path().split(" › ");          // al pie, el lugar que la contiene (Altillo 1): la ruta entera no cabe
+            String parent = parts.length > 1 ? "En " + parts[parts.length - 2] : (l.typeName() == null ? "" : l.typeName());
+            for (int i = 0; i < (req.copies() == null ? 1 : req.copies()); i++) items.add(new Item(l.code(), l.name(), parent, qr.matrix(qr.locationUrl(l.publicId()))));
+        }
+        return render(t, items, req.mark());
+    }
+
+    private LabelTemplate template(Long id) {
+        return templates.findById(id).filter(LabelTemplate::isActive).orElseThrow(() -> new NotFoundException("Plantilla no encontrada: " + id));
+    }
+
+    private byte[] render(LabelTemplate t, List<Item> ordered, String markOrNull) {
+        if (ordered.isEmpty()) throw new BusinessException("NO_LABELS", "No hay etiquetas para generar");
+        String mark = markOrNull == null ? "QR" : markOrNull;
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document doc = new Document(new Rectangle(mm(t.getPageWidthMm()), mm(t.getPageHeightMm())), 0, 0, 0, 0);
             PdfWriter writer = PdfWriter.getInstance(doc, out);
@@ -63,19 +93,19 @@ public class LabelServiceImpl implements LabelService {
                 int idx = i % perPage, col = idx % t.getColumns(), row = idx / t.getColumns();
                 float x = mm(t.getMarginLeftMm()) + col * mm(t.getLabelWidthMm().add(t.getGapXMm()));
                 float yTop = mm(t.getPageHeightMm()) - mm(t.getMarginTopMm()) - row * mm(t.getLabelHeightMm().add(t.getGapYMm()));
-                drawLabel(cb, bold, regular, ordered.get(i), req.mark() == null ? "QR" : req.mark(), x, yTop - mm(t.getLabelHeightMm()), mm(t.getLabelWidthMm()), mm(t.getLabelHeightMm()));
+                drawLabel(cb, bold, regular, ordered.get(i), mark, x, yTop - mm(t.getLabelHeightMm()), mm(t.getLabelWidthMm()), mm(t.getLabelHeightMm()));
             }
             doc.close();
             return out.toByteArray();
         } catch (Exception e) { throw new IllegalStateException("No se pudo generar el PDF de etiquetas", e); }
     }
 
-    private void drawLabel(PdfContentByte cb, BaseFont bold, BaseFont regular, Asset a, String mark, float x, float y, float w, float h) {
+    private void drawLabel(PdfContentByte cb, BaseFont bold, BaseFont regular, Item a, String mark, float x, float y, float w, float h) {
         if ("CODE128".equals(mark)) { drawBarcodeLabel(cb, bold, regular, a, x, y, w, h); return; }
         float pad = Math.min(w, h) * 0.06f;
         float size = Math.min(h - 2 * pad, w * 0.5f);
-        // QR: URL pública. Data Matrix: solo el código (HER-000123), así el símbolo es el más pequeño posible.
-        BitMatrix m = "DATAMATRIX".equals(mark) ? dataMatrix(a.getCode()) : qr.matrix(a.getPublicId());
+        // QR: URL pública. Data Matrix: solo el código (HER-000123 o ALT1-E03), así el símbolo es el más pequeño posible.
+        BitMatrix m = "DATAMATRIX".equals(mark) ? dataMatrix(a.code()) : a.qr();
         int n = m.getWidth(), quiet = 2;
         float module = size / (n + 2 * quiet);
         float qx = x + pad, qy = y + (h - size) / 2;
@@ -87,21 +117,24 @@ public class LabelServiceImpl implements LabelService {
 
         float tx = qx + size + pad, tw = x + w - pad - tx;
         float codeSize = Math.max(7, Math.min(14, h * 0.2f));
-        codeSize = Math.min(codeSize, codeSize * tw / bold.getWidthPoint(a.getCode(), codeSize)); // que el código siempre quepa
+        codeSize = Math.min(codeSize, codeSize * tw / bold.getWidthPoint(a.code(), codeSize)); // que el código siempre quepa
         float nameSize = Math.max(5.5f, codeSize * 0.62f);
         float ty = y + h - pad - codeSize;
         cb.beginText();
-        cb.setFontAndSize(bold, codeSize); cb.setTextMatrix(tx, ty); cb.showText(a.getCode());
+        cb.setFontAndSize(bold, codeSize); cb.setTextMatrix(tx, ty); cb.showText(a.code());
         cb.setFontAndSize(regular, nameSize);
-        for (String line : wrap(regular, a.getName(), nameSize, tw, h < 20 * MM ? 2 : 3)) { ty -= nameSize * 1.2f; cb.setTextMatrix(tx, ty); cb.showText(line); }
-        if (h >= 20 * MM) { cb.setFontAndSize(bold, nameSize * 0.85f); cb.setTextMatrix(tx, y + pad); cb.showText("CARPED SAC"); }
+        for (String line : wrap(regular, a.title(), nameSize, tw, h < 20 * MM ? 2 : 3)) { ty -= nameSize * 1.2f; cb.setTextMatrix(tx, ty); cb.showText(line); }
+        if (h >= 20 * MM && !a.footer().isEmpty()) {
+            float fs = nameSize * 0.85f;
+            cb.setFontAndSize(bold, fs); cb.setTextMatrix(tx, y + pad); cb.showText(wrap(bold, a.footer(), fs, tw, 1).get(0));
+        }
         cb.endText();
     }
 
     /** Code 128 (franja de barras con el código): para herramientas angostas donde no cabe un QR. */
-    private void drawBarcodeLabel(PdfContentByte cb, BaseFont bold, BaseFont regular, Asset a, float x, float y, float w, float h) {
+    private void drawBarcodeLabel(PdfContentByte cb, BaseFont bold, BaseFont regular, Item a, float x, float y, float w, float h) {
         float pad = Math.min(w, h) * 0.06f;
-        BitMatrix m = code128(a.getCode());
+        BitMatrix m = code128(a.code());
         int n = m.getWidth(), quiet = 10;                       // 10 módulos de silencio a cada lado, como exige el estándar
         float module = (w - 2 * pad) / (n + 2 * quiet);
         float barsH = h * 0.42f;
@@ -115,10 +148,10 @@ public class LabelServiceImpl implements LabelService {
         float cx = x + w / 2, ty = by - codeSize * 1.05f;
         cb.beginText();
         cb.setFontAndSize(bold, codeSize);
-        cb.showTextAligned(com.lowagie.text.Element.ALIGN_CENTER, a.getCode(), cx, ty, 0);
+        cb.showTextAligned(com.lowagie.text.Element.ALIGN_CENTER, a.code(), cx, ty, 0);
         cb.setFontAndSize(regular, nameSize);
         int lines = h >= 22 * MM ? 2 : 1;
-        for (String line : wrap(regular, a.getName(), nameSize, w - 2 * pad, lines)) {
+        for (String line : wrap(regular, a.title(), nameSize, w - 2 * pad, lines)) {
             ty -= nameSize * 1.2f;
             if (ty < y + pad * 0.5f) break;
             cb.showTextAligned(com.lowagie.text.Element.ALIGN_CENTER, line, cx, ty, 0);

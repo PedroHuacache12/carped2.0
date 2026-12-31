@@ -4,6 +4,11 @@ import com.carped.inventory.location.dto.*;
 import java.util.List;
 
 public interface LocationService {
+    LocationDetail detail(Long id);
+    /** Lo leído en una etiqueta: el UUID del QR o el código corto (ALT1-E03). */
+    LocationDetail lookup(String scanned);
+    /** Ruta legible de varias ubicaciones, para las etiquetas. */
+    java.util.List<LocationDetail> details(java.util.Collection<Long> ids);
     List<LocationNode> tree();
     LocationNode create(LocationRequest request);
     LocationNode update(Long id, LocationUpdateRequest request);

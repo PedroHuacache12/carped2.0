@@ -24,11 +24,9 @@ public class Asset {
     @Column(name = "acquired_on") private LocalDate acquiredOn;
     private String supplier;
     @Column(name = "acquisition_cost") private BigDecimal acquisitionCost;
-    @Enumerated(EnumType.STRING) @Column(name = "physical_condition", nullable = false) private PhysicalCondition physicalCondition = PhysicalCondition.BUENO;
-    @Enumerated(EnumType.STRING) @Column(name = "lifecycle_status", nullable = false) private LifecycleStatus lifecycleStatus = LifecycleStatus.ACTIVO;
-    /** Caché: solo la modifican las operaciones controladas de custodia/traslado (regla 12). */
+    @Enumerated(EnumType.STRING) @Column(nullable = false) private AssetStatus status = AssetStatus.DISPONIBLE;
+    /** Solo cambia con un movimiento registrado (ver AssetService.move). */
     @Column(name = "current_location_id") private Long currentLocationId;
-    @Column(name = "in_transit_to_id") private Long inTransitToId;
     private String notes;
     @Column(name = "created_by", updatable = false) private Long createdBy;
     @Version private long version;
