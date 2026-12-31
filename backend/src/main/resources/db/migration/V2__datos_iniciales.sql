@@ -17,10 +17,11 @@ INSERT INTO role_permission SELECT r.id, p.id FROM role r JOIN permission p ON p
 INSERT INTO role_permission SELECT r.id, p.id FROM role r JOIN permission p ON p.code IN
  ('asset:read','location:read','report:read') WHERE r.code = 'AUDITOR';
 
+-- Lo justo para empezar (de lo grande a lo chico); cada empresa agrega los suyos en Ubicaciones › Tipos.
+-- PISO: el plano 3D dibuja cada piso a su altura (Sótano, Piso 1, Piso 2…).
 INSERT INTO location_type (code, name) VALUES
- ('SEDE','Sede'), ('ALMACEN','Almacén'), ('AMBIENTE','Ambiente'), ('CUARTO','Cuarto'), ('ALTILLO','Altillo'),
- ('PATIO','Patio'), ('ZONA','Zona'), ('ESTANTE','Estante'), ('RACK','Rack'), ('NIVEL','Nivel'),
- ('CASILLERO','Casillero'), ('CAJA','Caja'), ('OTRO','Otro');
+ ('ALMACEN','Almacén'), ('PISO','Piso'), ('ALTILLO','Altillo'), ('ZONA','Zona'), ('PATIO','Patio'),
+ ('ESTANTE','Estante'), ('NIVEL','Nivel'), ('CAJA','Caja');
 
 INSERT INTO label_template (name, page_width_mm, page_height_mm, columns, rows, label_width_mm, label_height_mm,
                             margin_top_mm, margin_left_mm, gap_x_mm, gap_y_mm) VALUES

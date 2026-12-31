@@ -9,6 +9,7 @@ import java.util.Optional;
 
 public interface LocationRepository extends JpaRepository<Location, Long> {
     List<Location> findByActiveTrueOrderByPath();
+    List<Location> findByParentIdAndActiveTrue(Long parentId);
     Optional<Location> findByPublicId(java.util.UUID publicId);
     Optional<Location> findByCodeIgnoreCase(String code);
     boolean existsByCodeIgnoreCaseAndIdNot(String code, Long id);

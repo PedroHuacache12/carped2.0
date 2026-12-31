@@ -10,6 +10,7 @@ export interface LocationDetail {
 export interface LocationNode {
   id: number; parentId: number | null; typeCode: string; typeName: string; code: string | null; name: string
   path: string; depth: number; assetCount: number; children: LocationNode[]
+  x: number | null; z: number | null; rotY: number | null   // plano 3D (null = sin ubicar)
 }
 export interface LocationType { id: number; code: string; name: string; active?: boolean; usedBy?: number }
 

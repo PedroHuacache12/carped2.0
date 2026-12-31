@@ -445,11 +445,11 @@ public class ImportService {
         return null;
     }
 
-    /** Tipo según la primera palabra ("Altillo 1" → Altillo, "Estante 3" → Estante); si no, Almacén para la raíz y Otro para el resto. */
+    /** Tipo según la primera palabra ("Altillo 1" → Altillo, "Estante 3" → Estante); si no, Almacén para la raíz y Zona para el resto. */
     private static Long typeFor(Plan p, String name, boolean root) {
         Long t = p.typeIds.get(norm(name).split(" ")[0]);
         if (t != null) return t;
-        t = p.typeIds.get(root ? "almacen" : "otro");
+        t = p.typeIds.get(root ? "almacen" : "zona");
         return t != null ? t : p.typeIds.values().iterator().next();
     }
 }

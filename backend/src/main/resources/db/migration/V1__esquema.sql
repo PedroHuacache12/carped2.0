@@ -90,6 +90,9 @@ CREATE TABLE location (
     path       TEXT         NOT NULL,               -- '/1/4/9/'
     depth      INT          NOT NULL,
     active     BOOLEAN      NOT NULL DEFAULT TRUE,
+    pos_x      NUMERIC(8,2),                         -- plano 3D: posición en metros sobre el suelo y giro en grados;
+    pos_z      NUMERIC(8,2),                         -- vacío = el visor la acomoda solo
+    rot_y      NUMERIC(6,1),
     created_at TIMESTAMPTZ  NOT NULL DEFAULT now(),
     version    BIGINT       NOT NULL DEFAULT 0
 );

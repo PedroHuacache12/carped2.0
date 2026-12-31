@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { LocationNode } from '../types'
 import AppIcon from './AppIcon.vue'
-import { Printer } from 'lucide-vue-next'
+import { Layers, Printer } from 'lucide-vue-next'
 
 defineProps<{ node: LocationNode; manage: boolean }>()
-const emit = defineEmits<{ print: [n: LocationNode]; add: [n: LocationNode]; edit: [n: LocationNode]; move: [n: LocationNode]; deactivate: [n: LocationNode] }>()
+const emit = defineEmits<{ print: [n: LocationNode]; levels: [n: LocationNode]; add: [n: LocationNode]; edit: [n: LocationNode]; move: [n: LocationNode]; deactivate: [n: LocationNode] }>()
 </script>
 
 <template>
@@ -17,6 +17,7 @@ const emit = defineEmits<{ print: [n: LocationNode]; add: [n: LocationNode]; edi
       <span class="acts">
         <button class="icon-btn" title="Imprimir etiqueta" @click="emit('print', node)"><Printer :size="16" /></button>
         <template v-if="manage">
+        <button v-if="node.typeCode === 'ESTANTE'" class="icon-btn" title="Agregar niveles" @click="emit('levels', node)"><Layers :size="16" /></button>
         <button class="icon-btn" title="Agregar ubicación interna" @click="emit('add', node)"><AppIcon name="plus" :size="16" /></button>
         <button class="icon-btn" title="Editar" @click="emit('edit', node)"><AppIcon name="edit" :size="16" /></button>
         <button class="icon-btn" title="Mover" @click="emit('move', node)"><AppIcon name="move" :size="16" /></button>
@@ -26,7 +27,7 @@ const emit = defineEmits<{ print: [n: LocationNode]; add: [n: LocationNode]; edi
     </div>
     <ul v-if="node.children.length">
       <LocationItem v-for="c in node.children" :key="c.id" :node="c" :manage="manage"
-        @print="emit('print', $event)" @add="emit('add', $event)" @edit="emit('edit', $event)" @move="emit('move', $event)" @deactivate="emit('deactivate', $event)" />
+        @print="emit('print', $event)" @levels="emit('levels', $event)" @add="emit('add', $event)" @edit="emit('edit', $event)" @move="emit('move', $event)" @deactivate="emit('deactivate', $event)" />
     </ul>
   </li>
 </template>

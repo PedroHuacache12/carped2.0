@@ -11,7 +11,7 @@ class LocationApiTest extends ApiTest {
 
     @Test void buildsAnArbitraryDepthHierarchyWithoutFixedLevels() throws Exception {
         String t = adminToken(), s = uid();
-        long sede = newLocation(t, null, "SEDE", "Sede " + s);
+        long sede = newLocation(t, null, "ZONA", "Sede " + s);
         long alm = newLocation(t, sede, "ALMACEN", "Almacén central");
         long altillo = newLocation(t, alm, "ALTILLO", "Altillo");
         long estante = newLocation(t, altillo, "ESTANTE", "Estante A");
@@ -42,7 +42,7 @@ class LocationApiTest extends ApiTest {
         long cat = newCategory(t);
         long alm = newLocation(t, null, "ALMACEN", "Almacén " + s);
         long altillo = newLocation(t, alm, "ALTILLO", "Altillo");
-        long cuarto2 = newLocation(t, alm, "CUARTO", "Cuarto 2");
+        long cuarto2 = newLocation(t, alm, "ZONA", "Cuarto 2");
         long estante = newLocation(t, altillo, "ESTANTE", "Estante A");
         long nivel = newLocation(t, estante, "NIVEL", "Nivel 1");
         long asset = newAsset(t, cat, nivel, "Taladro");
@@ -153,5 +153,36 @@ class LocationApiTest extends ApiTest {
             }
         post(t, "/api/v1/labels/locations/pdf", "{\"locationIds\":[999999999],\"templateId\":1}").andExpect(status().isNotFound());
         post(tokenFor("AUDITOR"), "/api/v1/labels/locations/pdf", "{\"locationIds\":[%d],\"templateId\":1}".formatted(est)).andExpect(status().isOk());
+    }
+
+    @Test void rackPositionInThe3dPlanIsSavedAndReturnedInTheTree() throws Exception {
+        String t = adminToken();
+        long alm = newLocation(t, null, "ALMACEN", "Nave " + uid());
+        long rack = newLocation(t, alm, "ESTANTE", "Rack A");
+        String json = get(t, "/api/v1/locations/tree").andReturn().getResponse().getContentAsString();
+        assertEquals(java.util.List.of(), com.jayway.jsonpath.JsonPath.read(json, "$..[?(@.id==" + rack + " && @.x)]"));   // sin ubicar: el visor la acomoda
+
+        put(t, "/api/v1/locations/" + rack + "/layout", "{\"x\":4.256,\"z\":-2,\"rotY\":90}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.x").value(4.26)).andExpect(jsonPath("$.z").value(-2.0)).andExpect(jsonPath("$.rotY").value(90.0));
+        json = get(t, "/api/v1/locations/tree").andReturn().getResponse().getContentAsString();
+        assertEquals(4.26, ((java.util.List<Double>) com.jayway.jsonpath.JsonPath.read(json, "$..[?(@.id==" + rack + ")].x")).get(0));
+
+        put(t, "/api/v1/locations/" + rack + "/layout", "{\"x\":1,\"z\":1}").andExpect(status().isBadRequest());
+        put(t, "/api/v1/locations/" + rack + "/layout", "{\"x\":9999,\"z\":1,\"rotY\":0}").andExpect(status().isBadRequest());
+        put(tokenFor("AUDITOR"), "/api/v1/locations/" + rack + "/layout", "{\"x\":1,\"z\":1,\"rotY\":0}").andExpect(status().isForbidden());
+    }
+
+    @Test void levelsAreAddedInBulkAndNumberedAfterTheExistingOnes() throws Exception {
+        String t = adminToken();
+        long est = newLocation(t, null, "ESTANTE", "Estante " + uid());
+        post(t, "/api/v1/locations/" + est + "/levels", "{\"count\":3}").andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].name").value("Nivel 1")).andExpect(jsonPath("$[2].name").value("Nivel 3"))
+                .andExpect(jsonPath("$[0].typeCode").value("NIVEL")).andExpect(jsonPath("$[0].parentId").value(est));
+        post(t, "/api/v1/locations/" + est + "/levels", "{\"count\":2}").andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].name").value("Nivel 4")).andExpect(jsonPath("$[1].name").value("Nivel 5"));
+        assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM location WHERE parent_id=?", Integer.class, est));
+        post(t, "/api/v1/locations/" + est + "/levels", "{\"count\":0}").andExpect(status().isBadRequest());
+        post(t, "/api/v1/locations/" + est + "/levels", "{\"count\":31}").andExpect(status().isBadRequest());
+        post(tokenFor("AUDITOR"), "/api/v1/locations/" + est + "/levels", "{\"count\":1}").andExpect(status().isForbidden());
     }
 }

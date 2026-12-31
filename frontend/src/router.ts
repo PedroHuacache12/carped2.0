@@ -19,6 +19,7 @@ export const router = createRouter({
     { path: '/a/:publicId', component: () => import('./views/ScanView.vue'), meta: { perm: 'asset:read' } },
     { path: '/locations', component: () => import('./views/LocationsView.vue'), meta: { perm: 'location:read' } },
     { path: '/locations/:id', component: () => import('./views/LocationDetailView.vue'), meta: { perm: 'location:read' } },
+    { path: '/warehouse-3d', component: () => import('./components/Warehouse3DViewer.vue'), meta: { perm: 'location:read' } },
     { path: '/l/:publicId', component: () => import('./views/ScanView.vue'), meta: { perm: 'location:read' } },
     { path: '/categories', component: () => import('./views/CategoriesView.vue'), meta: { perm: 'asset:read' } },
     { path: '/import', component: () => import('./views/ImportView.vue'), meta: { perm: 'asset:write' } },

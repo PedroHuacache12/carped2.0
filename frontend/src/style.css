@@ -351,6 +351,7 @@ details.extra summary::-webkit-details-marker { display: none; }
 .tscroll > table { border: 0; border-radius: 0; box-shadow: none; }
 
 /* Escáner en celular: ocupa todo el espacio entre la cabecera y el pie, sin márgenes */
+main:has(.wh3d) { position: relative; padding: 0; overflow: hidden; }   /* el plano 3D ocupa todo el contenido */
 @media (max-width: 900px) { main:has(.scanner) { position: relative; padding: 0; overflow: hidden; } }
 
 /* SweetAlert2 con la tipografía y el redondeo de la app */

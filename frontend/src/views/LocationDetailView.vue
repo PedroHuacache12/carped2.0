@@ -2,7 +2,7 @@
 // Pantalla de un estante o ubicación: a donde lleva el QR pegado en él. Qué hay aquí y cómo traer más.
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ScanLine, Printer, List, ListChecks } from 'lucide-vue-next'
+import { Box, ScanLine, Printer, List, ListChecks } from 'lucide-vue-next'
 import PageHeader from '../components/PageHeader.vue'
 import AssetCard from '../components/AssetCard.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -51,6 +51,7 @@ function moved() { showMove.value = false; selected.value = new Map(); load() }
       <div class="acts">
         <button v-if="can('asset:write')" class="primary btn" @click="router.push({ path: '/scan', query: { to: loc.id } })"><ScanLine :size="18" /> Traer herramientas aquí</button>
         <button v-if="can('asset:write')" class="btn" @click="router.push({ path: '/counts', query: { locationId: loc.id } })"><ListChecks :size="18" /> Contar esta ubicación</button>
+        <button class="btn" @click="router.push({ path: '/warehouse-3d', query: { locationId: loc.id } })"><Box :size="18" /> Ver en el plano 3D</button>
         <button class="btn" @click="router.push({ path: '/assets', query: { locationId: loc.id } })"><List :size="18" /> Ver en el listado</button>
       </div>
     </div>

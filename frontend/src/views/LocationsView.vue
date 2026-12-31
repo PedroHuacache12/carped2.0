@@ -20,7 +20,8 @@ const error = ref('')
 const formError = ref('')
 
 type Dialog =
-  | { kind: 'form'; id: number | null; parentId: number | null; title: string; typeId: number; code: string; name: string }
+  | { kind: 'form'; id: number | null; parentId: number | null; title: string; typeId: number; code: string; name: string; levels?: number }
+  | { kind: 'levels'; node: LocationNode; count: number }
   | { kind: 'move'; node: LocationNode; newParentId: number | null }
 const dialog = ref<Dialog | null>(null)
 
@@ -72,8 +73,11 @@ onMounted(() => { load(); loadTypes() })
 const defaultType = () => types.value.find(t => t.code === 'ALMACEN')?.id ?? types.value[0]?.id ?? 0
 const open = (d: Dialog) => { formError.value = ''; dialog.value = d }
 
-const addRoot = () => open({ kind: 'form', id: null, parentId: null, title: 'Nuevo almacén o sede', typeId: defaultType(), code: '', name: '' })
-const addChild = (n: LocationNode) => open({ kind: 'form', id: null, parentId: n.id, title: `Nueva ubicación dentro de “${n.name}”`, typeId: defaultType(), code: '', name: '' })
+const addRoot = () => open({ kind: 'form', id: null, parentId: null, title: 'Nuevo almacén o sede', typeId: defaultType(), code: '', name: '', levels: 0 })
+const addChild = (n: LocationNode) => open({ kind: 'form', id: null, parentId: n.id, title: `Nueva ubicación dentro de “${n.name}”`, typeId: defaultType(), code: '', name: '', levels: 0 })
+const addLevels = (n: LocationNode) => open({ kind: 'levels', node: n, count: 3 })
+/** El campo de niveles solo tiene sentido al crear estantes. */
+const isShelf = (typeId: number) => types.value.find(t => t.id === typeId)?.code === 'ESTANTE'
 const edit = (n: LocationNode) => open({ kind: 'form', id: n.id, parentId: n.parentId, title: `Editar “${n.name}”`, typeId: types.value.find(t => t.code === n.typeCode)?.id ?? defaultType(), code: n.code ?? '', name: n.name })
 const move = (n: LocationNode) => open({ kind: 'move', node: n, newParentId: n.parentId })
 
@@ -84,7 +88,13 @@ async function submit() {
   try {
     if (d.kind === 'form') {
       const body = { parentId: d.parentId, typeId: d.typeId, code: d.code || null, name: d.name }
-      await (d.id ? api.put(`/locations/${d.id}`, body) : api.post('/locations', body))
+      if (d.id) await api.put(`/locations/${d.id}`, body)
+      else {
+        const created = await api.post<LocationNode>('/locations', body)
+        if (d.levels && isShelf(d.typeId)) await api.post(`/locations/${created.id}/levels`, { count: d.levels })
+      }
+    } else if (d.kind === 'levels') {
+      await api.post(`/locations/${d.node.id}/levels`, { count: d.count })
     } else {
       await api.post(`/locations/${d.node.id}/move`, { newParentId: d.newParentId })
     }
@@ -117,7 +127,7 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
 
   <div v-if="tab === 'tree'" class="card tree">
     <ul>
-      <LocationItem v-for="n in tree" :key="n.id" :node="n" :manage="manage" @print="printIds = subtree($event)" @add="addChild" @edit="edit" @move="move" @deactivate="deactivate" />
+      <LocationItem v-for="n in tree" :key="n.id" :node="n" :manage="manage" @print="printIds = subtree($event)" @levels="addLevels" @add="addChild" @edit="edit" @move="move" @deactivate="deactivate" />
     </ul>
     <EmptyState v-if="!tree.length" text="Todavía no hay ubicaciones. Empiece creando un almacén." />
   </div>
@@ -150,9 +160,22 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
     <form class="grid2" @submit.prevent="submit">
       <label>Nombre *<input v-model="dialog.name" required maxlength="120" autofocus /></label>
       <label>Tipo *<SearchSelect v-model="dialog.typeId" :options="typeOpts()" :create-text="admin ? 'Registrar tipo' : undefined" @create="newTypeFrom" /></label>
+      <label v-if="!dialog.id && isShelf(dialog.typeId)">¿Cuántos niveles tiene?
+        <input v-model.number="dialog.levels" type="number" min="0" max="30" inputmode="numeric" />
+        <small class="muted">Se crean “Nivel 1”, “Nivel 2”… dentro del estante (de abajo hacia arriba).</small>
+      </label>
       <label>Código de la etiqueta<input v-model="dialog.code" maxlength="40" placeholder="Ej. ALT1-E03 · vacío: se asigna uno" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
       <p v-if="formError" class="err" style="grid-column:1/-1">{{ formError }}</p>
       <div class="row" style="grid-column:1/-1"><button class="primary">Guardar</button><button type="button" @click="dialog = null">Cancelar</button></div>
+    </form>
+  </Modal>
+
+  <Modal v-if="dialog?.kind === 'levels'" :title="`Agregar niveles a “${dialog.node.name}”`" @close="dialog = null">
+    <form @submit.prevent="submit" class="grid2" style="grid-template-columns:1fr">
+      <label>¿Cuántos niveles agregar?<input v-model.number="dialog.count" type="number" min="1" max="30" required inputmode="numeric" autofocus /></label>
+      <p class="muted">Se numeran después de los que ya tiene{{ dialog.node.children.length ? ` (tiene ${dialog.node.children.length})` : '' }}. Cada nivel es una ubicación: tiene su etiqueta y en el plano 3D es una repisa.</p>
+      <p v-if="formError" class="err">{{ formError }}</p>
+      <div class="row"><button class="primary">Agregar</button><button type="button" @click="dialog = null">Cancelar</button></div>
     </form>
   </Modal>
 

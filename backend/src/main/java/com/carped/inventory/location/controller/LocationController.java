@@ -32,6 +32,12 @@ public class LocationController {
     @PostMapping("/locations/{id}/move") @PreAuthorize("hasAuthority('location:manage')")
     public LocationNode move(@PathVariable Long id, @RequestBody LocationMoveRequest req) { return service.move(id, req); }
 
+    @PostMapping("/locations/{id}/levels") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAuthority('location:manage')")
+    public List<LocationNode> addLevels(@PathVariable Long id, @Valid @RequestBody LevelsRequest req) { return service.addLevels(id, req); }
+
+    @PutMapping("/locations/{id}/layout") @PreAuthorize("hasAuthority('location:manage')")
+    public LocationNode layout(@PathVariable Long id, @Valid @RequestBody LayoutRequest req) { return service.layout(id, req); }
+
     @PostMapping("/locations/{id}/deactivate") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasAuthority('location:manage')")
     public void deactivate(@PathVariable Long id) { service.deactivate(id); }
 

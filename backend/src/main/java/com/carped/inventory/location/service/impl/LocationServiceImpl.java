@@ -33,7 +33,7 @@ public class LocationServiceImpl implements LocationService {
         for (Location l : all) {                               // ordenados por path: el padre siempre antecede al hijo
             long subtree = all.stream().filter(x -> x.getPath().startsWith(l.getPath())).mapToLong(x -> own.getOrDefault(x.getId(), 0L)).sum();
             LocationType t = typeById.get(l.getTypeId());
-            LocationNode n = LocationNode.leaf(l.getId(), l.getParentId(), t.getCode(), t.getName(), l.getCode(), l.getName(), l.getPath(), l.getDepth(), subtree);
+            LocationNode n = LocationNode.of(l, t.getCode(), t.getName(), subtree);
             nodes.put(l.getId(), n);
             LocationNode parent = l.getParentId() == null ? null : nodes.get(l.getParentId());
             (parent == null ? roots : parent.children()).add(n);
@@ -95,6 +95,32 @@ public class LocationServiceImpl implements LocationService {
         Location fresh = repo.findById(id).orElseThrow();
         audit.updated("location", id, before, snapshot(fresh));
         return node(fresh);
+    }
+
+    /** Agrega "Nivel N+1 … N+count" dentro de un estante, de una vez: el 3D dibuja una repisa por nivel. */
+    public List<LocationNode> addLevels(Long id, LevelsRequest req) {
+        Location shelf = activeLocation(id);
+        LocationType nivel = types.findByCode("NIVEL").filter(LocationType::isActive)
+                .orElseThrow(() -> new BusinessException("LOCATION_TYPE_INVALID", "Falta el tipo de ubicación Nivel: actívelo o créelo"));
+        int last = repo.findByParentIdAndActiveTrue(id).stream().map(Location::getName)
+                .map(n -> n.matches("(?i)nivel\\s+(\\d+)") ? Integer.parseInt(n.replaceAll("\\D+", "")) : 0).max(Integer::compare).orElse(0);
+        List<LocationNode> out = new ArrayList<>();
+        for (int i = 1; i <= req.count(); i++)
+            out.add(create(new LocationRequest(shelf.getId(), nivel.getId(), null, "Nivel " + (last + i))));
+        return out;
+    }
+
+    /** Guarda dónde está un rack en el plano 3D (modo "Editar plano"). */
+    public LocationNode layout(Long id, LayoutRequest req) {
+        Location l = activeLocation(id);
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("x", l.getPosX()); before.put("z", l.getPosZ()); before.put("rotY", l.getRotY());
+        l.setPosX(java.math.BigDecimal.valueOf(req.x()).setScale(2, java.math.RoundingMode.HALF_UP));
+        l.setPosZ(java.math.BigDecimal.valueOf(req.z()).setScale(2, java.math.RoundingMode.HALF_UP));
+        l.setRotY(java.math.BigDecimal.valueOf(req.rotY()).setScale(1, java.math.RoundingMode.HALF_UP));
+        repo.flush();
+        audit.updated("location", id, before, Map.of("x", l.getPosX(), "z", l.getPosZ(), "rotY", l.getRotY()));
+        return node(l);
     }
 
     public void deactivate(Long id) {
@@ -217,8 +243,7 @@ public class LocationServiceImpl implements LocationService {
 
     private LocationNode node(Location l) {
         LocationType t = types.findById(l.getTypeId()).orElseThrow();
-        return LocationNode.leaf(l.getId(), l.getParentId(), t.getCode(), t.getName(), l.getCode(), l.getName(), l.getPath(), l.getDepth(),
-                repo.countAssetsInSubtree(l.getPath()));
+        return LocationNode.of(l, t.getCode(), t.getName(), repo.countAssetsInSubtree(l.getPath()));
     }
     private Map<String, Object> snapshot(Location l) {
         Map<String, Object> m = new LinkedHashMap<>();

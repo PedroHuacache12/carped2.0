@@ -13,7 +13,8 @@ import Modal from './Modal.vue'
 import LabelPrint from './LabelPrint.vue'
 import { ask } from '../confirm'
 
-const props = defineProps<{ asset?: Asset }>()
+/** locationId: ubicación ya elegida al registrar desde un estante o el plano 3D. */
+const props = defineProps<{ asset?: Asset; locationId?: number }>()
 // saved: una sola herramienta (alta o edición); batch: varias unidades creadas de una vez
 const emit = defineEmits<{ saved: [asset: Asset]; batch: [assets: Asset[]]; close: [] }>()
 
@@ -26,7 +27,7 @@ const form = reactive({
   brand: props.asset?.brand ?? '', model: props.asset?.model ?? '', serialNumber: props.asset?.serialNumber ?? '',
   acquiredOn: props.asset?.acquiredOn ?? '', supplier: props.asset?.supplier ?? '',
   acquisitionCost: props.asset?.acquisitionCost ?? null as number | null,
-  notes: props.asset?.notes ?? '', locationId: 0, quantity: 1,
+  notes: props.asset?.notes ?? '', locationId: props.locationId ?? 0, quantity: 1,
 })
 const printIds = ref<number[] | null>(null)
 let created: Asset[] = []

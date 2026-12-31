@@ -19,5 +19,8 @@ public class Location {
     @Column(nullable = false) private String path = "/";
     @Column(nullable = false) private int depth;
     private boolean active = true;
+    @Column(name = "pos_x") private java.math.BigDecimal posX;
+    @Column(name = "pos_z") private java.math.BigDecimal posZ;
+    @Column(name = "rot_y") private java.math.BigDecimal rotY;
     @Version private long version;
 }

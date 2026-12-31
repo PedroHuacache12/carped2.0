@@ -7,6 +7,7 @@ export const NAV: NavItem[] = [
   { to: '/scan', label: 'Escanear', icon: 'scan', perm: 'asset:read', group: 'Principal' },
   { to: '/assets', label: 'Herramientas', icon: 'tool', perm: 'asset:read', group: 'Principal' },
   { to: '/locations', label: 'Ubicaciones', icon: 'pin', perm: 'location:read', group: 'Principal' },
+  { to: '/warehouse-3d', label: 'Plano 3D', icon: 'cube', perm: 'location:read', group: 'Principal' },
   { to: '/counts', label: 'Conteos', icon: 'clipboard', perm: 'asset:read', group: 'Control' },
   { to: '/reports', label: 'Reportes', icon: 'chart', perm: 'report:read', group: 'Control' },
   { to: '/categories', label: 'Categorías', icon: 'tag', perm: 'asset:read', group: 'Catálogos' },

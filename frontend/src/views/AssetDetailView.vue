@@ -121,7 +121,7 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registrada', MOVIMIEN
       <button v-if="can('asset:write') && asset.status !== 'BAJA'" @click="showEdit = true"><AppIcon name="edit" />Editar</button>
     </div>
 
-    <details class="card fold">
+    <details class="card collapsible">
       <summary><h3>Más datos</h3></summary>
       <div class="row" style="align-items:flex-start;gap:1.2rem;margin-top:.8rem">
         <dl style="flex:1 1 320px">
@@ -138,7 +138,7 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registrada', MOVIMIEN
       </div>
     </details>
 
-    <details class="card fold">
+    <details class="card collapsible">
       <summary><h3>Fotos y documentos <span class="muted">({{ attachments.length }})</span></h3></summary>
       <div style="margin-top:.8rem">
         <label v-if="can('asset:write')" class="upload"><Upload :size="16" /> Subir foto o documento
@@ -199,8 +199,8 @@ const movementNames: Record<string, string> = { REGISTRO: 'Registrada', MOVIMIEN
 .where a, .where b { display: flex; align-items: center; gap: .4rem; font-size: 1.2rem; font-weight: 700; color: var(--c); overflow-wrap: anywhere; }
 .acts { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .acts button { display: inline-flex; align-items: center; gap: .4rem; }
-.fold summary { cursor: pointer; list-style: none; } .fold summary::-webkit-details-marker { display: none; }
-.fold summary h3::before { content: '▸ '; color: var(--muted); } .fold[open] summary h3::before { content: '▾ '; }
+.collapsible summary { cursor: pointer; list-style: none; } .collapsible summary::-webkit-details-marker { display: none; }
+.collapsible summary h3::before { content: '▸ '; color: var(--muted); } .collapsible[open] summary h3::before { content: '▾ '; }
 .hist { list-style: none; margin: 0; padding: 0; display: grid; }
 .hist li { display: grid; gap: .1rem; padding: .6rem 0 .6rem 1rem; border-left: 2px solid var(--bd); position: relative; }
 .hist li::before { content: ''; position: absolute; left: -6px; top: .85rem; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }

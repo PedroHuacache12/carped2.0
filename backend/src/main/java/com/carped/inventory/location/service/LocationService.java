@@ -5,6 +5,8 @@ import java.util.List;
 
 public interface LocationService {
     LocationDetail detail(Long id);
+    LocationNode layout(Long id, LayoutRequest request);
+    List<LocationNode> addLevels(Long id, LevelsRequest request);
     /** Lo leído en una etiqueta: el UUID del QR o el código corto (ALT1-E03). */
     LocationDetail lookup(String scanned);
     /** Ruta legible de varias ubicaciones, para las etiquetas. */
