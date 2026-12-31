@@ -53,9 +53,9 @@ const chosen = computed(() => props.drawer?.assets.filter(a => selected.value.ha
 </script>
 
 <template>
-  <div class="hud">
-    <!-- buscador -->
-    <div class="search glass" :class="{ open: open && (assets.length || places.length) }">
+  <div class="hud" :class="{ editing }">
+    <!-- buscador (mientras se arma el plano estorba: se oculta) -->
+    <div v-show="!editing" class="search glass" :class="{ open: open && (assets.length || places.length) }">
       <Search :size="18" class="ico" />
       <input v-model="q" placeholder="Buscar herramienta, estante o código…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"
              @focus="open = true" @blur="open = false" @keydown.esc="q = ''" />
@@ -78,7 +78,7 @@ const chosen = computed(() => props.drawer?.assets.filter(a => selected.value.ha
       <button title="Ver todo" @click="emit('view', 'reset')"><Maximize :size="18" /><span>Reset</span></button>
       <template v-if="canEdit">
         <span class="sep" />
-        <button :class="{ on: editing, warn: editing }" :title="editing ? 'Terminar de armar el plano' : 'Crear almacén, pisos y estantes, y acomodarlos'" @click="emit('edit', !editing)">
+        <button :class="{ on: editing, warn: editing }" :title="editing ? 'Terminar de armar el plano' : 'Crear local, pisos, almacenes y estantes, y acomodarlos'" @click="emit('edit', !editing)">
           <component :is="editing ? Lock : PencilRuler" :size="18" /><span>{{ editing ? 'Listo' : 'Armar plano' }}</span>
         </button>
       </template>
@@ -92,9 +92,9 @@ const chosen = computed(() => props.drawer?.assets.filter(a => selected.value.ha
 
     <!-- barra de edición del plano -->
     <div v-if="editing" class="editbar glass">
-      <span>Toque un rack y arrástrelo. Se guarda al soltar.</span>
-      <button :class="{ on: transformMode === 'translate' }" @click="emit('transform', 'translate')"><Move :size="16" /> Mover</button>
-      <button :class="{ on: transformMode === 'rotate' }" @click="emit('transform', 'rotate')"><RotateCw :size="16" /> Girar</button>
+      <span class="hint">Toque un rack y arrástrelo. Se guarda al soltar.</span>
+      <button :class="{ on: transformMode === 'translate' }" title="Mover" @click="emit('transform', 'translate')"><Move :size="16" /><span>Mover</span></button>
+      <button :class="{ on: transformMode === 'rotate' }" title="Girar" @click="emit('transform', 'rotate')"><RotateCw :size="16" /><span>Girar</span></button>
     </div>
 
     <!-- elegir destino -->
@@ -166,10 +166,10 @@ button { display: inline-flex; align-items: center; gap: .35rem; }
 .floors button.on { background: #172033; color: #fff; }
 .views .sep { width: 1px; background: var(--bd); margin: .3rem .15rem; }
 
-.editbar { position: absolute; top: 5rem; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .9rem; border-radius: 12px; font-size: .88rem; font-weight: 600; white-space: nowrap; }
-.editbar button { padding: .4rem .7rem; }
+.editbar { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .9rem; border-radius: 12px; font-size: .88rem; font-weight: 600; white-space: nowrap; }
+.editbar button { padding: .4rem .7rem; gap: .35rem; }
 .editbar button.on { background: #172033; color: #fff; border-color: #172033; }
-.pickbar { background: rgba(154, 27, 58, .92); color: #fff; border-color: transparent; }
+.pickbar { top: 5rem; background: rgba(154, 27, 58, .92); color: #fff; border-color: transparent; }
 
 .drawer { position: absolute; top: 1rem; right: 1rem; bottom: 1rem; width: min(380px, calc(100% - 2rem)); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; }
 .drawer header { display: flex; justify-content: space-between; gap: .5rem; padding: 1rem 1rem .6rem; }
@@ -196,5 +196,19 @@ button { display: inline-flex; align-items: center; gap: .35rem; }
   .drawer { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 55%; border-radius: 16px 16px 0 0; }
   .views { bottom: auto; top: 4.4rem; }
   .drawer ~ .views, .hud:has(.drawer) .views { display: none; }
+  /* armando el plano: vistas arriba a la izquierda, Mover/Girar arriba a la derecha (solo iconos), pisos debajo */
+  .editing .views { top: .6rem; left: .6rem; }
+  .editing .editbar { top: .6rem; left: auto; right: .6rem; transform: none; width: auto; padding: .3rem; }
+  .editing .editbar .hint, .editing .editbar button span { display: none; }
+  .editing .floors { top: 4.4rem; }
+}
+/* pantallas bajas (celular horizontal): pisos en una fila abajo a la derecha, vistas solo con iconos */
+@media (max-height: 500px) and (min-width: 701px) {
+  .views span { display: none; }
+  .floors { top: auto; bottom: 1rem; right: 1rem; left: auto; transform: none; grid-auto-flow: column; max-width: 50%; }
+  .floors button { padding: .4rem .6rem; font-size: .82rem; }
+  .hud:has(.drawer) .floors { display: none; }
+  .editing .editbar { left: auto; right: 1rem; transform: none; padding: .3rem; }
+  .editing .editbar .hint, .editing .editbar button span { display: none; }
 }
 </style>

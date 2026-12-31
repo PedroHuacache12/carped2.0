@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Panel "Armar plano": crear el almacén, sus pisos, altillos o zonas, y colocar estantes tocando el suelo del 3D.
+// Panel "Armar plano": Local › Piso › Almacén (altillo o zona) › Estante › Niveles; los estantes se colocan tocando el suelo del 3D.
 // Pensado para alguien que nunca vio la pantalla de Ubicaciones: una pregunta a la vez, con ejemplos.
 import { computed, onMounted, ref, watch } from 'vue'
 import { Building2, Layers, LayoutGrid, Warehouse, X } from 'lucide-vue-next'
@@ -19,21 +19,31 @@ const typeId = (code: string) => types.value.find(t => t.code === code)?.id
 const step = ref<'menu' | 'rack' | 'zone' | 'floor'>('menu')
 const error = ref(''), busy = ref(false)
 
-// Lugares donde se puede poner algo: almacenes, pisos, altillos y zonas (con su ruta para no confundirlos)
-const places = computed(() => props.model.zones.map(z => ({ id: z.id, floorId: z.floorId, depth: z.depth, label: props.model.targets.get(z.id)?.path ?? z.name, isFloor: z.id === z.floorId })))
-const warehouses = computed(() => places.value.filter(p => p.depth === 0))
-const hasWarehouse = computed(() => warehouses.value.length > 0)
-/** Por defecto, el piso que se está viendo; si no, el único almacén. */
-const defaultPlace = () => (typeof props.floor === 'number' ? props.floor : warehouses.value.length === 1 ? warehouses.value[0].id : places.value[0]?.id ?? 0)
+// Lugares donde se puede poner algo (con su ruta para no confundirlos). El local solo agrupa pisos.
+const places = computed(() => props.model.zones.map(z => ({ id: z.id, floorId: z.floorId, type: z.typeCode, label: props.model.targets.get(z.id)?.path ?? z.name })))
+const inside = computed(() => places.value.filter(p => p.type !== 'LOCAL'))
+const locals = computed(() => places.value.filter(p => p.type === 'LOCAL'))
+const isEmpty = computed(() => !props.model.zones.length && !props.model.racks.length)
+/** Por defecto: el piso que se está viendo, o el primer almacén, o lo primero que haya. */
+const defaultPlace = (pref = 'ALMACEN') => {
+  const list = inside.value
+  if (typeof props.floor === 'number') {
+    const f = props.floor
+    return (pref === 'ALMACEN' && list.find(p => p.floorId === f && p.type === 'ALMACEN')?.id) || f
+  }
+  return list.find(p => p.type === pref)?.id ?? list[0]?.id ?? 0
+}
 
-// --- primer paso: el almacén ---
-const wh = ref({ name: 'Almacén Central', floors: 1, basement: false })
-async function createWarehouse() {
+// --- primer paso: local, pisos y almacén ---
+const setup = ref({ local: 'Local principal', floors: 1, basement: false, warehouse: 'Almacén de herramientas', at: 'Piso 1' })
+const floorNames = computed(() => [...(setup.value.basement ? ['Sótano'] : []), ...Array.from({ length: Math.max(setup.value.floors, 1) }, (_, i) => `Piso ${i + 1}`)])
+watch(floorNames, n => { if (!n.includes(setup.value.at)) setup.value.at = n.includes('Piso 1') ? 'Piso 1' : n[0] })
+async function createSetup() {
   await run(async () => {
-    const id = (await api.post<LocationNode>('/locations', { parentId: null, typeId: typeId('ALMACEN'), name: wh.value.name.trim() })).id
-    if (wh.value.floors > 1 || wh.value.basement) {
-      const names = [...(wh.value.basement ? ['Sótano'] : []), ...Array.from({ length: Math.max(wh.value.floors, 1) }, (_, i) => `Piso ${i + 1}`)]
-      for (const name of names) await api.post('/locations', { parentId: id, typeId: typeId('PISO'), name })
+    const local = (await api.post<LocationNode>('/locations', { parentId: null, typeId: typeId('LOCAL'), name: setup.value.local.trim() })).id
+    for (const name of floorNames.value) {
+      const floor = (await api.post<LocationNode>('/locations', { parentId: local, typeId: typeId('PISO'), name })).id
+      if (name === setup.value.at) await api.post('/locations', { parentId: floor, typeId: typeId('ALMACEN'), name: setup.value.warehouse.trim() })
     }
   })
 }
@@ -42,26 +52,26 @@ async function createWarehouse() {
 const rack = ref({ parentId: 0, levels: 4 })
 function openRack() { rack.value.parentId = defaultPlace(); step.value = 'rack' }
 function startPlacing() {
-  const p = places.value.find(x => x.id === rack.value.parentId)
+  const p = inside.value.find(x => x.id === rack.value.parentId)
   if (!p) { error.value = 'Elija dónde va'; return }
   const t = typeId('ESTANTE')
   if (!t) { error.value = 'Falta el tipo de ubicación Estante'; return }
   emit('place', { parentId: p.id, floorId: p.floorId, typeId: t, levels: Math.min(Math.max(rack.value.levels || 1, 1), 30), parentName: p.label })
 }
 
-// --- altillo, zona o patio ---
-const zone = ref({ name: '', type: 'ALTILLO', parentId: 0 })
-function openZone() { zone.value = { name: '', type: 'ALTILLO', parentId: defaultPlace() }; step.value = 'zone' }
+// --- almacén, altillo, zona o patio ---
+const zone = ref({ name: '', type: 'ALMACEN', parentId: 0 })
+function openZone() { zone.value = { name: '', type: 'ALMACEN', parentId: defaultPlace('PISO') }; step.value = 'zone' }
 async function createZone() {
   await run(() => api.post('/locations', { parentId: zone.value.parentId, typeId: typeId(zone.value.type), name: zone.value.name.trim() }))
 }
 
 // --- piso ---
-const floorForm = ref({ name: '', parentId: 0 })
+const floorForm = ref<{ name: string; parentId: number | null }>({ name: '', parentId: null })
 function openFloor() {
   const used = new Set(props.model.floors.map(f => f.name.toLowerCase()))
   let n = 1; while (used.has(`piso ${n}`)) n++
-  floorForm.value = { name: `Piso ${n}`, parentId: warehouses.value[0]?.id ?? 0 }
+  floorForm.value = { name: `Piso ${n}`, parentId: locals.value[0]?.id ?? null }
   step.value = 'floor'
 }
 async function createFloor() {
@@ -89,34 +99,39 @@ watch(step, () => { error.value = '' })
       <button class="primary wide" @click="emit('stopPlacing')">Listo</button>
     </div>
 
-    <!-- 1.º: el almacén -->
-    <form v-else-if="!hasWarehouse" class="body" @submit.prevent="createWarehouse">
-      <p class="big">Empecemos por su almacén</p>
-      <label>¿Cómo se llama?<input v-model="wh.name" required maxlength="120" autofocus /></label>
+    <!-- 1.º: local, pisos y almacén -->
+    <form v-else-if="isEmpty" class="body" @submit.prevent="createSetup">
+      <p class="big">Empecemos por el local</p>
+      <p class="muted">El edificio o sede donde está el almacén.</p>
+      <label>¿Cómo se llama el local?<input v-model="setup.local" required maxlength="120" autofocus /></label>
       <label>¿Cuántos pisos tiene?
-        <select v-model.number="wh.floors">
+        <select v-model.number="setup.floors">
           <option :value="1">Uno solo</option>
           <option v-for="n in [2, 3, 4, 5]" :key="n" :value="n">{{ n }} pisos</option>
         </select>
       </label>
-      <label class="check"><input v-model="wh.basement" type="checkbox" /> Tiene sótano</label>
+      <label class="check"><input v-model="setup.basement" type="checkbox" /> Tiene sótano</label>
+      <label>¿Cómo se llama el almacén?<input v-model="setup.warehouse" required maxlength="120" /></label>
+      <label v-if="floorNames.length > 1">¿En qué piso está?
+        <select v-model="setup.at"><option v-for="n in floorNames" :key="n">{{ n }}</option></select>
+      </label>
       <p v-if="error" class="err">{{ error }}</p>
-      <button class="primary wide" :disabled="busy || !types.length">{{ busy ? 'Creando…' : 'Crear almacén' }}</button>
+      <button class="primary wide" :disabled="busy || !types.length">{{ busy ? 'Creando…' : 'Crear' }}</button>
     </form>
 
     <!-- menú -->
     <div v-else-if="step === 'menu'" class="body">
       <p class="muted">¿Qué quiere agregar?</p>
       <button class="option" @click="openRack"><LayoutGrid :size="20" /><span><b>Estante</b><small>Con sus niveles. Se ubica tocando el suelo.</small></span></button>
-      <button class="option" @click="openZone"><Warehouse :size="20" /><span><b>Altillo, zona o patio</b><small>Un espacio que agrupa estantes.</small></span></button>
-      <button class="option" @click="openFloor"><Layers :size="20" /><span><b>Piso</b><small>Sótano, Piso 2… si el almacén tiene varios.</small></span></button>
+      <button class="option" @click="openZone"><Warehouse :size="20" /><span><b>Almacén, altillo o zona</b><small>Un espacio dentro de un piso que agrupa estantes.</small></span></button>
+      <button class="option" @click="openFloor"><Layers :size="20" /><span><b>Piso</b><small>Sótano, Piso 2… del local.</small></span></button>
       <p class="hint"><Building2 :size="14" /> Para mover o girar un estante, tóquelo y arrástrelo.</p>
     </div>
 
     <form v-else-if="step === 'rack'" class="body" @submit.prevent="startPlacing">
       <p class="big">Nuevo estante</p>
       <label>¿Dónde va?
-        <select v-model.number="rack.parentId"><option v-for="p in places" :key="p.id" :value="p.id">{{ p.label }}</option></select>
+        <select v-model.number="rack.parentId"><option v-for="p in inside" :key="p.id" :value="p.id">{{ p.label }}</option></select>
       </label>
       <label>¿Cuántos niveles tiene?<input v-model.number="rack.levels" type="number" min="1" max="30" required inputmode="numeric" /></label>
       <p class="muted">Se llamará <b>{{ nextName }}</b> y tendrá Nivel 1 (abajo) a Nivel {{ rack.levels || 1 }}.</p>
@@ -127,11 +142,11 @@ watch(step, () => { error.value = '' })
     <form v-else-if="step === 'zone'" class="body" @submit.prevent="createZone">
       <p class="big">Nuevo espacio</p>
       <label>¿Qué es?
-        <select v-model="zone.type"><option value="ALTILLO">Altillo</option><option value="ZONA">Zona</option><option value="PATIO">Patio</option></select>
+        <select v-model="zone.type"><option value="ALMACEN">Almacén</option><option value="ALTILLO">Altillo</option><option value="ZONA">Zona</option><option value="PATIO">Patio</option></select>
       </label>
-      <label>Nombre<input v-model="zone.name" required maxlength="120" placeholder="Ej. Altillo 1, Zona de soldadura" autofocus /></label>
+      <label>Nombre<input v-model="zone.name" required maxlength="120" placeholder="Ej. Almacén de herramientas, Altillo 1" autofocus /></label>
       <label>¿Dentro de qué?
-        <select v-model.number="zone.parentId"><option v-for="p in places" :key="p.id" :value="p.id">{{ p.label }}</option></select>
+        <select v-model.number="zone.parentId"><option v-for="p in inside" :key="p.id" :value="p.id">{{ p.label }}</option></select>
       </label>
       <p v-if="error" class="err">{{ error }}</p>
       <div class="row"><button class="primary" :disabled="busy">Crear</button><button type="button" @click="step = 'menu'">Atrás</button></div>
@@ -140,8 +155,8 @@ watch(step, () => { error.value = '' })
     <form v-else class="body" @submit.prevent="createFloor">
       <p class="big">Nuevo piso</p>
       <label>Nombre<input v-model="floorForm.name" required maxlength="120" placeholder="Ej. Piso 2, Sótano" autofocus /></label>
-      <label v-if="warehouses.length > 1">¿De qué almacén?
-        <select v-model.number="floorForm.parentId"><option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.label }}</option></select>
+      <label v-if="locals.length > 1">¿De qué local?
+        <select v-model.number="floorForm.parentId"><option v-for="w in locals" :key="w.id" :value="w.id">{{ w.label }}</option></select>
       </label>
       <p class="muted">Los pisos se ordenan por nombre: Sótano abajo, luego Piso 1, Piso 2…</p>
       <p v-if="error" class="err">{{ error }}</p>
@@ -151,7 +166,9 @@ watch(step, () => { error.value = '' })
 </template>
 
 <style scoped>
-.builder { position: absolute; top: 5rem; left: 1rem; width: min(320px, calc(100% - 2rem)); border-radius: 16px; overflow: hidden; z-index: 2; }
+/* a la derecha: a la izquierda están los pisos; debajo de la barra Mover/Girar; con scroll si la pantalla es baja */
+.builder { position: absolute; top: 4.6rem; right: 1rem; width: min(320px, calc(100% - 2rem)); max-height: calc(100% - 5.6rem); border-radius: 16px; overflow: auto; z-index: 2; }
+header { position: sticky; top: 0; z-index: 1; }
 .glass { background: rgba(255, 255, 255, .9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, .6); box-shadow: 0 10px 30px rgba(16, 24, 40, .2); }
 header { display: flex; justify-content: space-between; align-items: center; padding: .7rem .9rem; background: #172033; color: #fff; }
 .icon { border: 0; background: none; color: inherit; padding: .2rem; }
@@ -165,5 +182,6 @@ header { display: flex; justify-content: space-between; align-items: center; pad
 .option:hover { border-color: var(--c); }
 .option svg { color: var(--c); flex: none; }
 .hint { display: flex; align-items: center; gap: .35rem; margin: .2rem 0 0; font-size: .8rem; color: var(--muted); }
-@media (max-width: 700px) { .builder { top: auto; bottom: 0; left: 0; width: 100%; border-radius: 16px 16px 0 0; max-height: 60%; overflow: auto; } }
+@media (max-height: 500px) and (min-width: 701px) { .builder { top: 4rem; max-height: calc(100% - 8rem); } }
+@media (max-width: 700px) { .builder { top: auto; bottom: 0; left: 0; right: 0; width: 100%; border-radius: 16px 16px 0 0; max-height: 55%; } }
 </style>

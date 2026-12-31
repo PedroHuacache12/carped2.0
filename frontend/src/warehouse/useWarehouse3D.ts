@@ -232,7 +232,7 @@ export function useWarehouse3D(container: Ref<HTMLElement | null>, hooks: Hooks 
 
   /** Suelo pintado bajo cada zona que tiene racks, con su nombre: se lee desde la vista aérea. */
   function buildZones(m: WarehouseModel) {
-    const zones = m.zones.filter(z => z.rackIds.length && z.id !== z.floorId).sort((a, b) => a.depth - b.depth)   // el piso ya tiene su losa
+    const zones = m.zones.filter(z => z.rackIds.length && z.id !== z.floorId && z.typeCode !== 'LOCAL')   // el local abarca todos los pisos: sin recuadro.sort((a, b) => a.depth - b.depth)   // el piso ya tiene su losa
     zones.forEach((z, i) => {
       const box = new THREE.Box3()
       for (const id of z.rackIds) { const g = rackGroups.get(id); if (g) box.expandByObject(g) }

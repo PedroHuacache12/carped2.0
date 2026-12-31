@@ -18,14 +18,14 @@ export interface WhRack {
   placed: boolean                                // true = posición guardada con "Editar plano"
   levels: WhLevel[]                              // de abajo hacia arriba
 }
-export interface WhZone { id: number; name: string; code: string | null; depth: number; floorId: number | null; rackIds: number[] }
+export interface WhZone { id: number; name: string; code: string | null; typeCode: string; depth: number; floorId: number | null; rackIds: number[] }
 /** Qué resaltar para una ubicación: un nivel exacto, un rack entero o varios racks (una zona). */
 export interface WhTarget { locationId: number; label: string; path: string; code: string | null; rackIds: number[]; levelId: number | null; floorId: number | null }
 export interface WarehouseModel { racks: WhRack[]; zones: WhZone[]; floors: WhFloor[]; targets: Map<number, WhTarget> }
 
 export const RACK = { width: 2, depth: 0.7, levelHeight: 0.5, base: 0.12 } as const
 /** Tipos que siempre son espacios (se pintan en el suelo), aunque todavía estén vacíos. */
-export const CONTAINERS = new Set(['ALMACEN', 'PISO', 'ALTILLO', 'ZONA', 'PATIO'])
+export const CONTAINERS = new Set(['LOCAL', 'ALMACEN', 'PISO', 'ALTILLO', 'ZONA', 'PATIO'])
 export const FLOOR_HEIGHT = 4.5                  // metros entre pisos cuando se ven todos juntos
 
 /** Orden de los pisos por su nombre: sótanos abajo (Sótano 2 < Sótano 1), luego Piso 1, Piso 2…; azotea arriba. */
@@ -68,7 +68,7 @@ export function toWarehouseModel(tree: LocationNode[]): WarehouseModel {
       if (h === 0) return asRack(n, zoneId, floorId, path, [])
     }
     if (n.typeCode === 'PISO') { floors.push({ id: n.id, name: n.name, order: floorOrder(n.name, floors.length) }); floorId = n.id }
-    zones.push({ id: n.id, name: n.name, code: n.code, depth: n.depth, floorId, rackIds: [] })
+    zones.push({ id: n.id, name: n.name, code: n.code, typeCode: n.typeCode, depth: n.depth, floorId, rackIds: [] })
     for (const c of n.children.slice().sort(byName)) walk(c, n.id, floorId, path)
   }
   for (const r of tree.slice().sort(byName)) walk(r, null, null, '')
