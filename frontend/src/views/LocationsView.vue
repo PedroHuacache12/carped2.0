@@ -2,6 +2,8 @@
 import { ask } from '../confirm'
 import PageHeader from '../components/PageHeader.vue'
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { Box, ChevronRight } from 'lucide-vue-next'
 import { api, errorMessage } from '../api'
 import LocationItem from '../components/LocationItem.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -14,6 +16,7 @@ import { flatten } from '../locations'
 import { can } from '../session'
 import type { LocationNode, LocationType } from '../types'
 
+const router = useRouter()
 const tree = ref<LocationNode[]>([])
 const types = ref<LocationType[]>([])
 const error = ref('')
@@ -73,8 +76,11 @@ onMounted(() => { load(); loadTypes() })
 const defaultType = () => types.value.find(t => t.code === 'ALMACEN')?.id ?? types.value[0]?.id ?? 0
 const open = (d: Dialog) => { formError.value = ''; dialog.value = d }
 
-const addRoot = () => open({ kind: 'form', id: null, parentId: null, title: 'Nuevo almacén o sede', typeId: defaultType(), code: '', name: '', levels: 0 })
-const addChild = (n: LocationNode) => open({ kind: 'form', id: null, parentId: n.id, title: `Nueva ubicación dentro de “${n.name}”`, typeId: defaultType(), code: '', name: '', levels: 0 })
+/** Lo que normalmente va dentro de cada cosa: así el tipo ya viene elegido. */
+const CHILD: Record<string, string> = { ALMACEN: 'ESTANTE', PISO: 'ESTANTE', ALTILLO: 'ESTANTE', ZONA: 'ESTANTE', PATIO: 'ESTANTE', ESTANTE: 'NIVEL', NIVEL: 'CAJA' }
+const typeIdOf = (code: string) => types.value.find(t => t.code === code)?.id
+const addRoot = () => open({ kind: 'form', id: null, parentId: null, title: 'Nuevo almacén', typeId: defaultType(), code: '', name: '', levels: 0 })
+const addChild = (n: LocationNode) => open({ kind: 'form', id: null, parentId: n.id, title: `Agregar dentro de “${n.name}”`, typeId: typeIdOf(CHILD[n.typeCode] ?? '') ?? defaultType(), code: '', name: '', levels: 4 })
 const addLevels = (n: LocationNode) => open({ kind: 'levels', node: n, count: 3 })
 /** El campo de niveles solo tiene sentido al crear estantes. */
 const isShelf = (typeId: number) => types.value.find(t => t.id === typeId)?.code === 'ESTANTE'
@@ -113,9 +119,9 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
 </script>
 
 <template>
-  <PageHeader title="Ubicaciones físicas" subtitle="Cada almacén define su propia estructura, sin niveles fijos">
+  <PageHeader title="Ubicaciones" subtitle="Dónde se guarda cada herramienta">
     <button v-if="tab === 'tree' && tree.length" @click="printIds = tree.flatMap(subtree)">Imprimir etiquetas</button>
-    <button v-if="manage && tab === 'tree'" class="primary" @click="addRoot">+ Nuevo almacén o sede</button>
+    <button v-if="manage && tab === 'tree'" class="primary" @click="addRoot">+ Nuevo almacén</button>
     <button v-if="admin && tab === 'types'" class="primary" @click="showNewType = true">+ Nuevo tipo</button>
   </PageHeader>
 
@@ -125,11 +131,22 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
   </div>
   <p v-if="error" class="err">{{ error }}</p>
 
+  <div v-if="tab === 'tree'" class="card guide">
+    <div>
+      <b>Así se arma</b>
+      <p class="steps">
+        <span>Almacén</span><ChevronRight :size="14" /><span class="opt">Piso</span><ChevronRight :size="14" /><span class="opt">Altillo o zona</span><ChevronRight :size="14" /><span>Estante</span><ChevronRight :size="14" /><span>Niveles</span>
+      </p>
+      <small class="muted">Los grises son opcionales. Ej.: <i>Almacén Central › Piso 1 › Altillo › Estante 3 › Nivel 2</i>. Use <b>+</b> en cada fila para agregar algo dentro.</small>
+    </div>
+    <button @click="router.push('/warehouse-3d')"><Box :size="16" /> Armarlo en el plano 3D</button>
+  </div>
+
   <div v-if="tab === 'tree'" class="card tree">
     <ul>
       <LocationItem v-for="n in tree" :key="n.id" :node="n" :manage="manage" @print="printIds = subtree($event)" @levels="addLevels" @add="addChild" @edit="edit" @move="move" @deactivate="deactivate" />
     </ul>
-    <EmptyState v-if="!tree.length" text="Todavía no hay ubicaciones. Empiece creando un almacén." />
+    <EmptyState v-if="!tree.length" text="Todavía no hay ubicaciones. Cree su almacén con “+ Nuevo almacén” o ármelo tocando el suelo en el plano 3D." />
   </div>
 
   <template v-if="tab === 'types' && admin">
@@ -198,3 +215,12 @@ const moveTargets = (n: LocationNode) => flatten(tree.value).filter(l => !l.path
     </form>
   </Modal>
 </template>
+
+<style scoped>
+.guide { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; justify-content: space-between; }
+.guide b { font-size: .95rem; }
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .45rem 0 .35rem; color: var(--muted); }
+.steps span { padding: .2rem .6rem; border-radius: 99px; background: var(--c-soft); color: var(--c); font-weight: 600; font-size: .85rem; }
+.steps span.opt { background: var(--bg); color: var(--muted); border: 1px dashed var(--bd); }
+.guide button { display: inline-flex; align-items: center; gap: .4rem; }
+</style>

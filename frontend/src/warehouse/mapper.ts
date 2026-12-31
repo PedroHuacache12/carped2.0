@@ -24,6 +24,8 @@ export interface WhTarget { locationId: number; label: string; path: string; cod
 export interface WarehouseModel { racks: WhRack[]; zones: WhZone[]; floors: WhFloor[]; targets: Map<number, WhTarget> }
 
 export const RACK = { width: 2, depth: 0.7, levelHeight: 0.5, base: 0.12 } as const
+/** Tipos que siempre son espacios (se pintan en el suelo), aunque todavía estén vacíos. */
+export const CONTAINERS = new Set(['ALMACEN', 'PISO', 'ALTILLO', 'ZONA', 'PATIO'])
 export const FLOOR_HEIGHT = 4.5                  // metros entre pisos cuando se ven todos juntos
 
 /** Orden de los pisos por su nombre: sótanos abajo (Sótano 2 < Sótano 1), luego Piso 1, Piso 2…; azotea arriba. */
@@ -61,8 +63,10 @@ export function toWarehouseModel(tree: LocationNode[]): WarehouseModel {
     const path = fullPath(n, parentPath)
     names.set(n.id, n.name)
     const h = height(n)
-    if (h === 1 && n.typeCode !== 'PISO') return asRack(n, zoneId, floorId, path, n.children)
-    if (h === 0 && n.typeCode !== 'PISO') return asRack(n, zoneId, floorId, path, [])
+    if (!CONTAINERS.has(n.typeCode)) {                      // un almacén, piso o altillo vacío no es un rack
+      if (h === 1) return asRack(n, zoneId, floorId, path, n.children)
+      if (h === 0) return asRack(n, zoneId, floorId, path, [])
+    }
     if (n.typeCode === 'PISO') { floors.push({ id: n.id, name: n.name, order: floorOrder(n.name, floors.length) }); floorId = n.id }
     zones.push({ id: n.id, name: n.name, code: n.code, depth: n.depth, floorId, rackIds: [] })
     for (const c of n.children.slice().sort(byName)) walk(c, n.id, floorId, path)

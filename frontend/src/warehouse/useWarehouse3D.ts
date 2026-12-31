@@ -13,6 +13,7 @@ export interface Pick { rackId: number; levelId: number; item?: number }   // it
 export interface Hooks {
   onPick?: (p: Pick) => void                                       // clic en un nivel
   onRackMoved?: (rackId: number, x: number, z: number, rotY: number) => void   // soltar un rack en "Editar plano"
+  onGround?: (x: number, z: number) => void                       // clic en el suelo en modo "colocar estante"
 }
 export type ViewMode = 'aerial' | 'free'
 
@@ -38,6 +39,12 @@ export function useWarehouse3D(container: Ref<HTMLElement | null>, hooks: Hooks 
   const levelMeshes: THREE.Mesh[] = [], itemMeshes: THREE.Mesh[] = []
   const zoneGroup = new THREE.Group()
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2()
+  // Modo colocar: una silueta del estante sigue al puntero; el clic en el suelo devuelve x, z
+  let placing: { floorId: number | null } | null = null
+  const ghost = new THREE.Mesh(new THREE.BoxGeometry(RACK.width, 1.6, RACK.depth), new THREE.MeshStandardMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.35, depthWrite: false }))
+  ghost.visible = false
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+  const snap = (v: number) => Math.round(v * 4) / 4
   let flight: { from: THREE.Vector3; to: THREE.Vector3; fromT: THREE.Vector3; toT: THREE.Vector3; t0: number; ms: number } | null = null
 
   // Materiales compartidos: atenuar = cambiar de material, sin clonar uno por rack
@@ -97,7 +104,7 @@ export function useWarehouse3D(container: Ref<HTMLElement | null>, hooks: Hooks 
     const grid = new THREE.GridHelper(400, 400, 0x8a919a, 0x8a919a)
     ;(grid.material as THREE.Material).opacity = 0.25; (grid.material as THREE.Material).transparent = true
     grid.position.y = 0.002
-    scene.add(grid, zoneGroup)
+    scene.add(grid, zoneGroup, ghost)
 
     const el2 = renderer.domElement
     el2.addEventListener('pointermove', onMove)
@@ -316,9 +323,21 @@ export function useWarehouse3D(container: Ref<HTMLElement | null>, hooks: Hooks 
     const sameLevel = box && box.object.userData.levelId === h.object.userData.levelId
     return { rackId: h.object.userData.rackId, levelId: h.object.userData.levelId, item: sameLevel ? box.object.userData.item : undefined }
   }
+  function groundPoint(): THREE.Vector3 | null {
+    raycaster.setFromCamera(pointer, camera)
+    groundPlane.constant = -floorY(placing?.floorId ?? null)
+    return raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3())
+  }
   function onMove(e: PointerEvent) {
     if (e.pointerType !== 'mouse') return                  // en táctil no hay "pasar por encima"
     toPointer(e)
+    if (placing) {
+      const p = groundPoint()
+      ghost.visible = !!p
+      if (p) ghost.position.set(snap(p.x), floorY(placing.floorId) + 0.8, snap(p.z))
+      dirty = true
+      return
+    }
     if (hoverQueued) return
     hoverQueued = true
     requestAnimationFrame(() => { hoverQueued = false; setHover(hit()) })   // un raycast por cuadro como máximo
@@ -329,6 +348,7 @@ export function useWarehouse3D(container: Ref<HTMLElement | null>, hooks: Hooks 
     downAt = null
     if (transform?.dragging) return
     toPointer(e)
+    if (placing) { const g = groundPoint(); if (g) hooks.onGround?.(snap(g.x), snap(g.z)); return }
     const p = hit()
     if (editing.value) { if (p) attachTransform(p.rackId); return }
     if (p) hooks.onPick?.(p)
@@ -462,6 +482,15 @@ export function useWarehouse3D(container: Ref<HTMLElement | null>, hooks: Hooks 
   function attachTransform(rackId: number) { const g = rackGroups.get(rackId); if (g && transform) { transform.attach(g); dirty = true } }
   const round = (v: number) => Math.round(v * 100) / 100
 
+  /** Colocar estantes tocando el suelo del piso indicado (null = planta única). */
+  function startPlacing(floorId: number | null) {
+    placing = { floorId }
+    if (floorId != null && floor.value !== 'all' && floor.value !== floorId) setFloor(floorId, false)
+    renderer.domElement.style.cursor = 'crosshair'
+    dirty = true
+  }
+  function stopPlacing() { placing = null; ghost.visible = false; renderer.domElement.style.cursor = ''; dirty = true }
+
   function dispose() {
     cancelAnimationFrame(frame); resizeObs?.disconnect()
     transform?.dispose(); controls?.dispose()
@@ -474,5 +503,5 @@ export function useWarehouse3D(container: Ref<HTMLElement | null>, hooks: Hooks 
   }
   onBeforeUnmount(dispose)
 
-  return { init, build, focus, markItem, setView, setFloor, setEditing, setTransformMode, hovered, focused, badge, editing, view, floor }
+  return { init, build, focus, markItem, startPlacing, stopPlacing, setView, setFloor, setEditing, setTransformMode, hovered, focused, badge, editing, view, floor }
 }

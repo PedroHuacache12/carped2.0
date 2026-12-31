@@ -18,7 +18,7 @@ const emit = defineEmits<{ print: [n: LocationNode]; levels: [n: LocationNode]; 
         <button class="icon-btn" title="Imprimir etiqueta" @click="emit('print', node)"><Printer :size="16" /></button>
         <template v-if="manage">
         <button v-if="node.typeCode === 'ESTANTE'" class="icon-btn" title="Agregar niveles" @click="emit('levels', node)"><Layers :size="16" /></button>
-        <button class="icon-btn" title="Agregar ubicación interna" @click="emit('add', node)"><AppIcon name="plus" :size="16" /></button>
+        <button class="icon-btn" title="Agregar dentro (piso, altillo, estante, nivel…)" @click="emit('add', node)"><AppIcon name="plus" :size="16" /></button>
         <button class="icon-btn" title="Editar" @click="emit('edit', node)"><AppIcon name="edit" :size="16" /></button>
         <button class="icon-btn" title="Mover" @click="emit('move', node)"><AppIcon name="move" :size="16" /></button>
         <button class="icon-btn bad" title="Desactivar" @click="emit('deactivate', node)"><AppIcon name="ban" :size="16" /></button>

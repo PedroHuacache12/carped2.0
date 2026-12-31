@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import WarehouseHudOverlay from './WarehouseHudOverlay.vue'
+import WarehouseBuilder, { type PlaceRack } from './WarehouseBuilder.vue'
 import AssetForm from './AssetForm.vue'
 import { api, errorMessage } from '../api'
 import { ask } from '../confirm'
@@ -23,7 +24,30 @@ const transformMode = ref<'translate' | 'rotate'>('translate')
 const spot = ref<{ asset: Asset | null; photo: string }>({ asset: null, photo: '' })   // contenido del badge
 const canEdit = can('location:manage'), canMove = can('asset:write')
 
-const engine = useWarehouse3D(el, { onPick, onRackMoved })
+const engine = useWarehouse3D(el, { onPick, onRackMoved, onGround })
+
+// --- Armar plano: colocar estantes tocando el suelo ---
+const placing = ref<PlaceRack | null>(null)
+/** "Estante N" con el primer número libre en todo el almacén: así nunca hay dos con el mismo nombre. */
+const nextName = computed(() => {
+  const used = new Set((model.value?.racks ?? []).map(r => r.name.toLowerCase()))
+  let n = 1; while (used.has(`estante ${n}`)) n++
+  return `Estante ${n}`
+})
+function startPlacing(p: PlaceRack) { placing.value = p; engine.startPlacing(p.floorId) }
+function stopPlacing() { placing.value = null; engine.stopPlacing() }
+async function onGround(x: number, z: number) {
+  const p = placing.value
+  if (!p) return
+  const name = nextName.value
+  try {
+    const rack = await api.post<LocationNode>('/locations', { parentId: p.parentId, typeId: p.typeId, name })
+    await api.post(`/locations/${rack.id}/levels`, { count: p.levels })
+    await api.put(`/locations/${rack.id}/layout`, { x, z, rotY: 0 })
+    say(`${name} creado`)
+    await load()
+  } catch (e) { say(errorMessage(e)) }
+}
 
 // Herramientas de cada nivel, en orden de registro (el mismo de las cajas): se piden al pasar el mouse la primera vez
 const levelAssets = ref<Record<number, Asset[] | null>>({})
@@ -105,7 +129,7 @@ async function finishMove(levelId: number) {
 }
 
 // --- Editar plano: guardar la posición del rack al soltarlo ---
-function setEditing(on: boolean) { if (on) closeDrawer(); engine.setEditing(on); if (on) engine.setTransformMode(transformMode.value) }
+function setEditing(on: boolean) { if (on) closeDrawer(); else stopPlacing(); engine.setEditing(on); if (on) engine.setTransformMode(transformMode.value) }
 function setTransform(m: 'translate' | 'rotate') { transformMode.value = m; engine.setTransformMode(m) }
 async function onRackMoved(rackId: number, x: number, z: number, rotY: number) {
   try {
@@ -139,10 +163,13 @@ async function registered() { registerAt.value = null; levelAssets.value = {}; a
     <div v-if="tip && !engine.editing.value" class="tip" :class="{ item: engine.hovered.value?.item != null }">{{ tip }}</div>
     <transition name="fade"><div v-if="toast" class="toast">{{ toast }}</div></transition>
     <div v-if="error" class="empty"><p class="err">{{ error }}</p></div>
-    <div v-else-if="model && !model.racks.length" class="empty">
-      <p>Todavía no hay ubicaciones para dibujar.</p>
-      <router-link to="/locations">Crear almacén y estantes</router-link>
+    <div v-else-if="model && !model.racks.length && !engine.editing.value" class="empty">
+      <p><b>Todavía no hay estantes para dibujar.</b></p>
+      <button v-if="canEdit" class="primary" @click="setEditing(true)">Armar el plano</button>
+      <p v-else class="muted">Pida a un administrador que arme el plano del almacén.</p>
     </div>
+    <WarehouseBuilder v-if="model && engine.editing.value" :model="model" :floor="engine.floor.value" :placing="placing" :next-name="nextName"
+      @changed="load()" @place="startPlacing" @stop-placing="stopPlacing" @close="setEditing(false)" />
 
     <AssetForm v-if="registerAt" :location-id="registerAt.locationId" @close="registerAt = null" @saved="registered" @batch="registered" />
   </div>

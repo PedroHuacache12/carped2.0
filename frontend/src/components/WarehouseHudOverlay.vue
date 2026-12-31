@@ -78,8 +78,8 @@ const chosen = computed(() => props.drawer?.assets.filter(a => selected.value.ha
       <button title="Ver todo" @click="emit('view', 'reset')"><Maximize :size="18" /><span>Reset</span></button>
       <template v-if="canEdit">
         <span class="sep" />
-        <button :class="{ on: editing, warn: editing }" :title="editing ? 'Terminar de editar el plano' : 'Editar plano'" @click="emit('edit', !editing)">
-          <component :is="editing ? Lock : PencilRuler" :size="18" /><span>{{ editing ? 'Listo' : 'Editar plano' }}</span>
+        <button :class="{ on: editing, warn: editing }" :title="editing ? 'Terminar de armar el plano' : 'Crear almacén, pisos y estantes, y acomodarlos'" @click="emit('edit', !editing)">
+          <component :is="editing ? Lock : PencilRuler" :size="18" /><span>{{ editing ? 'Listo' : 'Armar plano' }}</span>
         </button>
       </template>
     </div>
